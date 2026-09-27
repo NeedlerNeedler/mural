@@ -109,6 +109,7 @@ fun MuralApp(
         if (vm.lessonCallRequested) { vm.consumeLessonCallRequest(); if (!vm.isRunning) withConsent(CloudAction.StartVoice) }
     }
 
+    val wide = isWideLayout()
     MuralTheme {
         Surface(Modifier.fillMaxSize(), color = MuralColors.Cream) {
             if (vm.loadingHistory) {
@@ -151,7 +152,9 @@ fun MuralApp(
                     Column(Modifier.fillMaxSize().then(if (tab == 0) Modifier.padding(bottom =
                         90.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()) else Modifier)) {
                         when (tab) {
-                            0 -> TalkScreen(
+                            0 -> Row(Modifier.fillMaxSize()) {
+                              Box(Modifier.weight(1f)) {
+                                TalkScreen(
                                 vm = vm,
                                 onOpenAdvanced = { focusAdvanced = true; showSettings = true },
                                 microphoneMessage = microphoneMessage,
@@ -160,13 +163,19 @@ fun MuralApp(
                                 onSendTyped = { text -> withConsent(CloudAction.SendTyped(text)) },
                                 onLookup = { word, sentence -> withConsent(CloudAction.Lookup(word, sentence)) },
                                 onHelp = { withConsent(CloudAction.Help) },
-                            )
+                                )
+                              }
+                              if (wide) LiveTranscriptPane(vm, Modifier.weight(.85f))
+                            }
                             1 -> TopicsScreen(
                                 vm,
                                 onChoose = { tab = 0 },
                                 onCurrentTopic = { query -> withConsent(CloudAction.CurrentTopic(query)) },
                             )
-                            2 -> WordsScreen(vm)
+                            2 -> if (wide) Row(Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(1f)) { WordsScreen(vm, standalone = false) }
+                                Box(Modifier.weight(1f)) { MistakesScreen(vm, onShowWords = {}, standalone = false) }
+                            } else WordsScreen(vm)
                             3 -> PracticeScreen(vm)
                         }
                     }

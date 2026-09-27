@@ -53,7 +53,7 @@ fun WordsMistakesToggle(showMistakes: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-fun MistakesScreen(vm: MuralViewModel, onShowWords: () -> Unit) {
+fun MistakesScreen(vm: MuralViewModel, onShowWords: () -> Unit, standalone: Boolean = true) {
     val patterns = vm.personal.patterns(vm.language.id)
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
@@ -61,7 +61,7 @@ fun MistakesScreen(vm: MuralViewModel, onShowWords: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(bottom = 120.dp),
     ) {
         item { PageHeading(stringResource(R.string.words_eyebrow, vm.language.name), stringResource(R.string.mistakes_title), stringResource(R.string.mistakes_subtitle), Modifier.padding(top = 20.dp)) }
-        item { WordsMistakesToggle(true) { if (!it) onShowWords() } }
+        if (standalone) item { WordsMistakesToggle(true) { if (!it) onShowWords() } }
         if (vm.personal.analysing) item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MuralColors.Orange)

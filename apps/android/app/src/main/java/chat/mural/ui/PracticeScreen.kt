@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -133,7 +136,13 @@ private fun LessonFlow(vm: MuralViewModel, lesson: Lesson) {
             }
         }
         if (vm.lessonCall || vm.isRunning) LiveTeacherBar(vm)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp),
+        val sideBySide = isWideLayout() && index >= 0
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        // On the unfolded screen the explanation stays in view beside the exercises.
+        if (sideBySide) Surface(Modifier.weight(.9f).padding(bottom = 110.dp), shape = RoundedCornerShape(24.dp), color = MuralColors.Surface) {
+            Text(lesson.explanation, Modifier.padding(20.dp).verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodyLarge)
+        }
+        LazyColumn(Modifier.weight(1.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(bottom = 120.dp)) {
             when {
                 index < 0 -> {
@@ -151,6 +160,7 @@ private fun LessonFlow(vm: MuralViewModel, lesson: Lesson) {
                 index < lesson.exercises.size -> item(key = "exercise-$index") { ExerciseView(vm, lesson.exercises[index]) }
                 else -> item { LessonSummary(vm, lesson) }
             }
+        }
         }
     }
 }
