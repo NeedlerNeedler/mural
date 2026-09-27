@@ -297,7 +297,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun consumeLessonCallRequest() { lessonCallRequested = false }
     /** Any start that doesn't come from the lesson screen is an ordinary conversation. */
-    fun cancelPendingLessonCall() { lessonCallRequestedAt = null }
+    fun cancelPendingLessonCall() { lessonCallRequestedAt = null; lessonCallRequested = false }
     /** Starting a lesson during a voice conversation brings the partner in as the teacher. */
     fun beginLesson() {
         val lesson = practice.lesson ?: return
