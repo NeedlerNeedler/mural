@@ -126,6 +126,7 @@ fun SettingsScreen(vm: MuralViewModel, onExport: () -> Unit, onImport: () -> Uni
     Column(Modifier.fillMaxSize()) {
         val title = when (page) {
             "interests" -> stringResource(R.string.settings_interests_label)
+            "profile" -> stringResource(R.string.settings_profile_label)
             "data" -> stringResource(R.string.settings_learning_data)
             "key" -> stringResource(R.string.settings_openai_key)
             "about" -> stringResource(R.string.settings_about)
@@ -172,6 +173,10 @@ fun SettingsScreen(vm: MuralViewModel, onExport: () -> Unit, onImport: () -> Uni
                             SettingsRow(stringResource(R.string.settings_interests_label), prefs.interests.take(24),
                                 enabled = !vm.isRunning, chevron = true, modifier = Modifier.testTag("settings-interests"),
                                 onClick = { page = "interests" })
+                            SettingsDivider()
+                            SettingsRow(stringResource(R.string.settings_profile_label),
+                                stringResource(if (vm.personal.archive.useInConversations) R.string.settings_profile_on else R.string.settings_profile_off),
+                                chevron = true, modifier = Modifier.testTag("settings-profile"), onClick = { page = "profile" })
                             Text(stringResource(R.string.settings_corrections_note), style = MaterialTheme.typography.bodySmall,
                                 color = MuralColors.Secondary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                         }
@@ -242,6 +247,25 @@ fun SettingsScreen(vm: MuralViewModel, onExport: () -> Unit, onImport: () -> Uni
                                 .padding(16.dp).testTag("settings-interests-input"),
                             decorationBox = { field ->
                                 if (prefs.interests.isEmpty()) Text(stringResource(R.string.settings_interests_placeholder),
+                                    color = MuralColors.Secondary.copy(alpha = .7f))
+                                field()
+                            })
+                    }
+                }
+                "profile" -> item {
+                    val personal = vm.personal.archive
+                    SettingsGroup(footer = stringResource(R.string.settings_profile_note)) {
+                        SettingsSwitch(stringResource(R.string.settings_profile_use), personal.useInConversations, "settings-profile-use",
+                            vm.personal::useInConversations)
+                        SettingsDivider()
+                        BasicTextField(value = personal.profile,
+                            onValueChange = { vm.personal.updateProfile(it) },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MuralColors.Ink),
+                            cursorBrush = SolidColor(MuralColors.Secondary), minLines = 4, maxLines = 16,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp)
+                                .padding(16.dp).testTag("settings-profile-input"),
+                            decorationBox = { field ->
+                                if (personal.profile.isEmpty()) Text(stringResource(R.string.settings_profile_placeholder),
                                     color = MuralColors.Secondary.copy(alpha = .7f))
                                 field()
                             })

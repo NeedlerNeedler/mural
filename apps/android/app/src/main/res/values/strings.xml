@@ -251,4 +251,14 @@
         <item quantity="one">%1$d conversation</item>
         <item quantity="other">%1$d conversations</item>
     </plurals>
+    <string name="settings_profile_label">About you</string>
+    <string name="settings_profile_on">Used in conversations</string>
+    <string name="settings_profile_off">Off</string>
+    <string name="settings_profile_use">Use in conversations</string>
+    <string name="settings_profile_note">Mural updates this after each conversation. Edit or delete anything. When on, Mural also remembers your last conversation and the errors you tend to repeat.</string>
+    <string name="settings_profile_placeholder">Nothing yet. This fills in as you talk.</string>
+    <string name="talk_wrapping_up">Wrapping up</string>
+    <string name="widget_label">Talk with Mural</string>
+    <string name="widget_talk">Talk</string>
+    <string name="widget_description">Start a voice conversation</string>
 </resources>

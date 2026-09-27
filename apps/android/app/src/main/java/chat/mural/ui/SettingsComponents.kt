@@ -116,6 +116,19 @@ internal fun SettingsMeaningSwitch(checked: Boolean, onChange: () -> Unit) {
     }
 }
 
+@Composable
+internal fun SettingsSwitch(title: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().testTag(tag)
+        .toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 52.dp)
+        .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked, onCheckedChange = null, colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White, checkedTrackColor = MuralColors.Secondary,
+            uncheckedThumbColor = Color.White, uncheckedTrackColor = MuralColors.Secondary.copy(alpha = .18f),
+            uncheckedBorderColor = Color.Transparent))
+    }
+}
+
 internal enum class SettingsSymbol { ACCOUNT, KEY, EXPORT, IMPORT, HISTORY }
 
 @Composable

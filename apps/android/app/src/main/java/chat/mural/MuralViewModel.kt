@@ -298,6 +298,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         transport.onLevels = { input, output ->
             inputLevel = input; outputLevel = output
             if (state == "active" && voiceSession) {
+                if (input > 0.03 || output > 0.03) lastSpeechAt = activityNow()
                 if (input > 0.03) activity.inputActive(activityNow())
                 if (output > 0.03) activity.assistantActive(activityNow())
             }
@@ -731,7 +732,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         newSession(true); state = "connecting"
         val id = session!!.id
         val module = language
-        val instructions = TeachingPolicy.voice(module, learner, selectedTheme, archive.preferences.interests, archive.preferences.meaningLanguage)
+        val instructions = conversationInstructions()
         val history = ConversationHistory.messages(session)
         if (choice == ConversationProvider.HOSTED_MINUTES) accountChangeBlocked = true
         connectionJob = viewModelScope.launch {
@@ -870,8 +871,20 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+    /** The shared teaching prompt plus a few optional lines about this learner. */
+    private fun conversationInstructions(): String {
+        val base = TeachingPolicy.voice(language, learner, selectedTheme, archive.preferences.interests, archive.preferences.meaningLanguage)
+        val personalLines = PersonalContext.voice(personal.archive, archive.sessions, language.id)
+        return if (personalLines.isEmpty()) base else base + "\n" + personalLines
+    }
+    /** Set by the home-screen widget; the UI consumes it once history has loaded. */
+    var quickStartRequested by mutableStateOf(false); private set
+    fun requestQuickStart() { quickStartRequested = true }
+    fun consumeQuickStart() { quickStartRequested = false }
+    var wrappingUp by mutableStateOf(false); private set
+    private var lastSpeechAt = 0.0
     private fun startDurationChecks() {
-        durationJob?.cancel()
+        durationJob?.cancel(); wrappingUp = false
         durationJob = viewModelScope.launch {
             while (state == "active") {
                 delay(1000)
@@ -879,7 +892,14 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                 if (current.id in hostedSessionIDs && hostedBindings.reachedDeadline(current.id)) {
                     updateSession { it.endReason = "Reserved conversation time ended" }; finish(false); break
                 }
-                if (nowSeconds() - current.startedAt > archive.preferences.sessionMinutes * 60) {
+                val elapsed = nowSeconds() - current.startedAt
+                val limit = archive.preferences.sessionMinutes * 60.0
+                if (voiceSession && !wrappingUp && elapsed > limit - PersonalContext.wrapUpLeadSeconds(archive.preferences.sessionMinutes)) {
+                    wrappingUp = command("instructions", PersonalContext.wrapUp(language, personal.archive))
+                }
+                // After a wrap-up, let the goodbye finish: end at the first quiet moment, within a short grace period.
+                val quiet = activityNow() - lastSpeechAt > 3.0
+                if (elapsed > limit && (!wrappingUp || quiet || elapsed > limit + PersonalContext.WRAP_UP_GRACE_SECONDS)) {
                     notice = getApplication<Application>().getString(R.string.notice_time_limit_reached); end("Time limit"); break
                 }
                 inactivitySeconds = null
@@ -1033,7 +1053,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         if (voiceSession) { activity.learnerEngaged(activityNow()); inactivitySeconds = null }; working = true
         actionJob = viewModelScope.launch {
             try {
-                val instructions = if (voiceSession) TeachingPolicy.typedReply(language) else TeachingPolicy.voice(language, learner, selectedTheme, archive.preferences.interests, archive.preferences.meaningLanguage) + "\n" + TeachingPolicy.typedReply(language)
+                val instructions = if (voiceSession) TeachingPolicy.typedReply(language) else conversationInstructions() + "\n" + TeachingPolicy.typedReply(language)
                 val result = teaching(id, HelperPurpose.TYPED_REPLY, UUID.randomUUID().toString(), instructions, helperContext(draft))
                 if (token != generation || session?.id != id || state != "active") return@launch
                 updateSession { addUsage(it, result.usage) }

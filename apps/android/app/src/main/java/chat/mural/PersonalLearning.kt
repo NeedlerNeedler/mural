@@ -57,12 +57,17 @@ class PersonalLearning(
 
     fun patterns(languageID: String) = MistakeLog.patterns(archive.mistakes, languageID)
 
-    /** Newest finished conversations first, bounded per launch to keep spending predictable. */
+    /** The newest finished conversations, bounded per launch to keep spending predictable,
+     * analysed oldest first so the profile builds up in the order things happened. */
     fun catchUp(limit: Int = 10) {
         if (!ready) return
         sessions().filter { MistakeLog.needsAnalysis(it, archive) }.sortedByDescending { it.startedAt }
-            .take(limit).forEach { enqueue(it.id) }
+            .take(limit).asReversed().forEach { enqueue(it.id) }
     }
+
+    fun updateProfile(text: String) { update(archive.copy(profile = text.take(MistakeLog.MAX_PROFILE))) }
+    fun useInConversations(enabled: Boolean) { update(archive.copy(useInConversations = enabled)) }
+    private fun update(next: PersonalArchive) { if (!ready) return; archive = next; scope.launch { persist() } }
 
     fun enqueue(sessionID: String) {
         if (!ready || sessionID in queue) return
@@ -93,16 +98,18 @@ class PersonalLearning(
 
     private suspend fun analyse(session: SessionRecord) {
         val language = LanguageRegistry.get(session.languageID) ?: return
-        val found = if (!MistakeLog.hasLearnerSpeech(session)) emptyList() else {
+        val response = if (!MistakeLog.hasLearnerSpeech(session)) MistakeLog.Response(emptyList()) else {
             val known = patterns(session.languageID).map { it.pattern }
-            val result = respond(MistakeLog.instructions(language, meaningLanguage(), known), MistakeLog.input(session), MistakeLog.schema())
+            val result = respond(MistakeLog.instructions(language, meaningLanguage(), known),
+                MistakeLog.input(session, archive.profile), MistakeLog.schema())
             onUsage(session.id, result)
-            MistakeLog.validate(json.decodeFromString(MistakeLog.Response.serializer(), result.text).mistakes, session)
+            json.decodeFromString(MistakeLog.Response.serializer(), result.text)
         }
+        val found = MistakeLog.validate(response.mistakes, session)
         // The conversation may have been deleted or corrected while the request was running.
         val current = sessions().firstOrNull { it.id == session.id } ?: return
         if (MistakeLog.revision(current) != MistakeLog.revision(session)) return
-        archive = MistakeLog.record(archive, session, found); persist()
+        archive = MistakeLog.record(archive, session, found, response.summary, response.profile); persist()
     }
 
     private suspend fun persist() {

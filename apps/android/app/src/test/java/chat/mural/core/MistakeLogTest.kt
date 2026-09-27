@@ -81,6 +81,28 @@ class MistakeLogTest {
         assertEquals(setOf(a.id), MistakeLog.forget(p, setOf(b.id)).analysed.keys)
     }
 
+    @Test fun summaryAndProfileAreKeptBoundedAndBlankProfileKeepsThePreviousOne() {
+        val s = session()
+        var p = MistakeLog.record(PersonalArchive(profile = "Old."), s, emptyList(), " Talked about food. ", "x".repeat(2000))
+        assertEquals("Talked about food.", p.summaries[s.id])
+        assertEquals(MistakeLog.MAX_PROFILE, p.profile.length)
+        p = MistakeLog.record(p, s, emptyList(), "", " ")
+        assertEquals(MistakeLog.MAX_PROFILE, p.profile.length)
+        assertNull(p.summaries[s.id])
+        p = MistakeLog.record(p, s, emptyList(), "Again.", "")
+        assertEquals(emptyMap<String, String>(), MistakeLog.forget(p, setOf(s.id)).summaries)
+        assertTrue(MistakeLog.input(s, "Likes cycling.").contains("PREVIOUS PROFILE: Likes cycling."))
+        assertTrue(MistakeLog.input(s).contains("PREVIOUS PROFILE: (none yet)"))
+    }
+
+    @Test fun olderPersonalFilesStillDecode() {
+        val old = """{"version":1,"mistakes":[],"analysed":{"a":"x"},"failures":{}}"""
+        val decoded = PersonalArchiveCodec.decode(old)
+        assertEquals(mapOf("a" to "x"), decoded.analysed)
+        assertTrue(decoded.useInConversations)
+        assertEquals("", decoded.profile)
+    }
+
     @Test fun archiveRoundTripsAndDamagedFilesStartEmpty() {
         val s = session()
         val p = MistakeLog.record(PersonalArchive(), s, MistakeLog.validate(listOf(proposal("la problema", "el problema")), s))
