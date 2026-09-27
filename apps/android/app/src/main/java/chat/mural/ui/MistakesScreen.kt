@@ -37,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import chat.mural.MuralViewModel
 import chat.mural.R
 import chat.mural.core.MistakeCategory
+import chat.mural.core.MistakeLog
 import chat.mural.core.MistakePattern
+import chat.mural.core.Practice
 
 /** Switches the Words tab between vocabulary and the mistake log. */
 @Composable
@@ -77,23 +79,28 @@ fun MistakesScreen(vm: MuralViewModel, onShowWords: () -> Unit, standalone: Bool
                 }
             }
         } else items(patterns, key = { it.key }) { pattern ->
-            PatternCard(pattern, expanded == pattern.key) { expanded = if (expanded == pattern.key) null else pattern.key }
+            val clean = MistakeLog.cleanConversations(pattern, vm.archive.sessions, vm.personal.archive)
+            val practised = vm.personal.archive.topics[Practice.mistakeKey(pattern)]
+            PatternCard(pattern, expanded == pattern.key, clean, practised?.lastScore) { expanded = if (expanded == pattern.key) null else pattern.key }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
 }
 
 @Composable
-private fun PatternCard(pattern: MistakePattern, open: Boolean, onToggle: () -> Unit) {
+private fun PatternCard(pattern: MistakePattern, open: Boolean, clean: Int, lessonScore: Double?, onToggle: () -> Unit) {
+    val improving = clean >= MistakeLog.IMPROVING_AFTER
     val latest = pattern.examples.first()
     Surface(Modifier.fillMaxWidth().clickable(onClick = onToggle).animateContentSize().testTag("mistake-pattern"),
-        shape = RoundedCornerShape(20.dp), color = if (pattern.sessions > 1) MuralColors.Butter else MuralColors.Surface) {
+        shape = RoundedCornerShape(20.dp), color = when { improving -> MuralColors.Sage; pattern.sessions > 1 -> MuralColors.Butter; else -> MuralColors.Surface }) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(pattern.pattern, style = MaterialTheme.typography.titleLarge)
             Text(categoryName(pattern.category) + " · " +
                 pluralStringResource(R.plurals.mistakes_times, pattern.examples.size, pattern.examples.size) + " · " +
                 pluralStringResource(R.plurals.mistakes_conversations, pattern.sessions, pattern.sessions),
                 style = MaterialTheme.typography.labelSmall, color = MuralColors.Secondary)
+            if (improving) Text(pluralStringResource(R.plurals.mistakes_improving, clean, clean), style = MaterialTheme.typography.labelMedium, color = MuralColors.Ink)
+            lessonScore?.let { Text(stringResource(R.string.mistakes_practised, (it * 100).toInt()), style = MaterialTheme.typography.labelSmall, color = MuralColors.Secondary) }
             (if (open) pattern.examples else listOf(latest)).forEach { m ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(m.said, color = MuralColors.Red, textDecoration = TextDecoration.LineThrough)
