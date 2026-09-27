@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleQuickStart(intent)
         MandarinPinyin.reader = IcuHanReader()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -180,6 +181,15 @@ class MainActivity : ComponentActivity() {
         val state = account.state.value.copy(busy = account.state.value.busy || changingAccount)
         purchases.onAccountChanged(state)
         vm.onAccountChanged(state)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent); handleQuickStart(intent)
+    }
+
+    private fun handleQuickStart(intent: Intent?) {
+        if (intent?.action == QuickStartWidget.ACTION_QUICK_START) vm.requestQuickStart()
     }
 
     override fun onStart() {

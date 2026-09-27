@@ -97,6 +97,13 @@ fun MuralApp(
         }
     }
 
+    androidx.compose.runtime.LaunchedEffect(vm.quickStartRequested, vm.loadingHistory, prefs.hasOnboarded) {
+        if (vm.quickStartRequested && !vm.loadingHistory && prefs.hasOnboarded) {
+            vm.consumeQuickStart(); tab = 0; showSettings = false
+            if (!vm.isRunning) withConsent(CloudAction.StartVoice)
+        }
+    }
+
     MuralTheme {
         Surface(Modifier.fillMaxSize(), color = MuralColors.Cream) {
             if (vm.loadingHistory) {

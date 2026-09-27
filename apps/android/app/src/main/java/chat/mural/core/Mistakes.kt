@@ -27,6 +27,12 @@ data class PersonalArchive(
     val analysed: Map<String, String> = emptyMap(),
     /** Session ID → failed attempts, so a persistent failure stops spending on the learner's key. */
     val failures: Map<String, Int> = emptyMap(),
+    /** What Mural has learned about the learner; rewritten after each conversation and editable in Settings. */
+    val profile: String = "",
+    /** Session ID → one-line recap, used to pick up where the last conversation left off. */
+    val summaries: Map<String, String> = emptyMap(),
+    /** Whether the profile, last recap and recurring errors are offered to the conversation partner. */
+    val useInConversations: Boolean = true,
 )
 
 /** One recurring kind of error, most relevant first. */
@@ -45,9 +51,12 @@ object PersonalArchiveCodec {
 object MistakeLog {
     const val MAX_PER_SESSION = 8
     const val MAX_ATTEMPTS = 3
+    const val MAX_PROFILE = 700
+    /** Bumped when the analysis gains new outputs, so earlier conversations are analysed again. */
+    private const val ANALYSIS_VERSION = "v2"
 
     /** Changes when any learner passage is corrected, so stale mistakes are replaced. */
-    fun revision(session: SessionRecord): String =
+    fun revision(session: SessionRecord): String = ANALYSIS_VERSION + ":" +
         session.passages.filter { it.speaker == Speaker.user }.joinToString("|") { it.revisionKey }
 
     fun needsAnalysis(session: SessionRecord, personal: PersonalArchive): Boolean =
@@ -73,10 +82,13 @@ object MistakeLog {
         }.distinctBy { it.said.lowercase() to it.corrected.lowercase() }.take(MAX_PER_SESSION)
     }
 
-    fun record(personal: PersonalArchive, session: SessionRecord, mistakes: List<Mistake>) = personal.copy(
+    fun record(personal: PersonalArchive, session: SessionRecord, mistakes: List<Mistake>,
+        summary: String = "", profile: String = "") = personal.copy(
         mistakes = personal.mistakes.filterNot { it.sessionID == session.id } + mistakes,
         analysed = personal.analysed + (session.id to revision(session)),
         failures = personal.failures - session.id,
+        summaries = if (summary.isBlank()) personal.summaries - session.id else personal.summaries + (session.id to summary.trim().take(300)),
+        profile = profile.trim().takeIf { it.isNotEmpty() }?.take(MAX_PROFILE) ?: personal.profile,
     )
 
     fun recordFailure(personal: PersonalArchive, sessionID: String) =
@@ -85,12 +97,13 @@ object MistakeLog {
     fun forget(personal: PersonalArchive, sessionIDs: Set<String>) = personal.copy(
         mistakes = personal.mistakes.filterNot { it.sessionID in sessionIDs },
         analysed = personal.analysed - sessionIDs, failures = personal.failures - sessionIDs,
+        summaries = personal.summaries - sessionIDs,
     )
 
     /** Drops records for conversations that no longer exist. */
     fun prune(personal: PersonalArchive, sessions: List<SessionRecord>): PersonalArchive {
         val ids = sessions.map { it.id }.toSet()
-        val gone = (personal.mistakes.map { it.sessionID } + personal.analysed.keys + personal.failures.keys).filterNot { it in ids }.toSet()
+        val gone = (personal.mistakes.map { it.sessionID } + personal.analysed.keys + personal.failures.keys + personal.summaries.keys).filterNot { it in ids }.toSet()
         return if (gone.isEmpty()) personal else forget(personal, gone)
     }
 
@@ -106,7 +119,7 @@ object MistakeLog {
 
     @Serializable data class Proposal(val passageID: String, val category: MistakeCategory, val pattern: String,
         val said: String, val corrected: String, val explanation: String)
-    @Serializable data class Response(val mistakes: List<Proposal>)
+    @Serializable data class Response(val mistakes: List<Proposal>, val summary: String = "", val profile: String = "")
 
     fun instructions(language: LanguageModule, meaningLanguage: String, knownPatterns: List<String>): String {
         val known = if (knownPatterns.isEmpty()) "" else
@@ -116,10 +129,13 @@ You review a finished ${language.name} conversation to find the learner's own la
 Look only at USER passages. Report clear errors in ${language.name}: agreement and gender, verb forms, tense and mood, ser/estar (Spanish only), prepositions, word choice, false friends and word order. Ignore punctuation, capitalisation, accents, filler words, valid regional variants and style. Speech is machine-transcribed: skip anything that could be a transcription slip, unfinished phrasing or a deliberate switch to another language.
 For each error: passageID is the exact ID shown for that USER passage; said is an exact, short substring of that passage (the wrong words with minimal context); corrected is the same phrase fixed; pattern is a short reusable English label for the underlying rule, like "gender of nouns ending in -ción" or "gustar with an indirect object"; explanation is one short sentence in ${meaningLanguage}.
 Report at most ${MAX_PER_SESSION}, most important first. If there are no clear errors, return an empty list. Never invent errors.$known
+summary: one short English sentence on what was discussed and how the learner managed, for picking up next time.
+profile: rewrite PREVIOUS PROFILE in English, adding durable things learned in this conversation: who the learner is, goals, interests, people and plans they mentioned, topics they return to, and a brief note on their current ${language.name} level and confidence. Keep earlier facts unless the conversation contradicts them. Plain sentences, at most ${MAX_PROFILE} characters. Leave out passwords, contact details and addresses.
 """.trimIndent()
     }
 
-    fun input(session: SessionRecord): String = "TARGET LANGUAGE: " + session.languageID + "\n" +
+    fun input(session: SessionRecord, profile: String = ""): String = "TARGET LANGUAGE: " + session.languageID + "\n" +
+        "PREVIOUS PROFILE: " + profile.ifBlank { "(none yet)" }.take(MAX_PROFILE) + "\n" +
         session.passages.filter { it.text.isNotBlank() }.takeLast(80).joinToString("\n") { p ->
             if (p.speaker == Speaker.user) "USER [id=${p.id}]: ${p.text.take(2000)}" else "MURAL: ${p.text.take(600)}"
         }
@@ -130,7 +146,7 @@ Report at most ${MAX_PER_SESSION}, most important first. If there are no clear e
             put("type", "object"); put("properties", JsonObject(fields))
             put("required", JsonArray(fields.keys.map(::JsonPrimitive))); put("additionalProperties", false)
         }
-        return obj(mapOf("mistakes" to buildJsonObject {
+        return obj(mapOf("summary" to string(), "profile" to string(), "mistakes" to buildJsonObject {
             put("type", "array")
             put("items", obj(mapOf(
                 "passageID" to string(),

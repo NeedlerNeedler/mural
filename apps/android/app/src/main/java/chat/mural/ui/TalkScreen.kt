@@ -126,12 +126,15 @@ fun TalkScreen(
             .padding(horizontal = 28.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(color = MuralColors.Butter.copy(alpha = .58f), shape = CircleShape) {
             Text(
                 vm.selectedTheme?.title ?: vm.language.talkTitle,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 8.dp),
                 style = MaterialTheme.typography.labelMedium, color = MuralColors.Secondary,
             )
+        }
+        ConversationLengthChip(vm, compact)
         }
         Spacer(Modifier.height(if (compact) 8.dp else 24.dp - 16.dp * readingSpace))
         MuralOrb(
@@ -367,3 +370,28 @@ private fun statusText(state: String, muted: Boolean, voice: Boolean, inactivity
     "failed" -> stringResource(R.string.talk_status_failed)
     else -> stringResource(R.string.talk_status_idle)
 }
+
+/** Conversation length, chosen right before talking. The last minute is a natural wrap-up. */
+@Composable
+private fun ConversationLengthChip(vm: MuralViewModel, compact: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val prefs = vm.archive.preferences
+    val label = if (vm.wrappingUp && vm.isRunning) stringResource(R.string.talk_wrapping_up)
+        else stringResource(R.string.settings_limit_minutes, prefs.sessionMinutes)
+    Box {
+        Surface(color = MuralColors.Peach.copy(alpha = .7f), shape = CircleShape,
+            modifier = Modifier.clip(CircleShape).clickable(enabled = !vm.isRunning) { open = true }.testTag("talk-length")) {
+            Text(label, modifier = Modifier.padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 8.dp),
+                style = MaterialTheme.typography.labelMedium, color = MuralColors.Secondary)
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            CONVERSATION_LENGTHS.forEach { minutes ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.settings_limit_minutes, minutes), fontWeight = if (minutes == prefs.sessionMinutes) FontWeight.Bold else null) },
+                    onClick = { open = false; vm.updatePreferences(prefs.copy(sessionMinutes = minutes)) })
+            }
+        }
+    }
+}
+
+private val CONVERSATION_LENGTHS = listOf(5, 6, 7, 8, 9, 10, 12, 15, 20, 30)
