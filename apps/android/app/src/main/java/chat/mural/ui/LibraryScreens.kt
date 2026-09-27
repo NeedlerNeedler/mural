@@ -86,6 +86,17 @@ fun TopicsScreen(vm: MuralViewModel, onChoose: () -> Unit, onCurrentTopic: (Stri
             PageHeading(stringResource(R.string.topics_eyebrow), stringResource(R.string.topics_title),
                 stringResource(R.string.topics_subtitle), Modifier.padding(top = 20.dp, bottom = 10.dp))
         }
+        vm.personal.archive.nextTopic?.takeIf { it.languageID == vm.language.id }?.let { next ->
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Surface(Modifier.fillMaxWidth().clickable(role = Role.Button) { vm.chooseTheme(next.theme()); onChoose() }.testTag("topics-next"),
+                    shape = RoundedCornerShape(26.dp), color = MuralColors.Lilac) {
+                    Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(stringResource(R.string.topics_for_you), style = MaterialTheme.typography.labelMedium, color = MuralColors.Secondary)
+                        Text(next.title, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
+        }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Surface(Modifier.fillMaxWidth().clickable(role = Role.Button) { vm.chooseTheme(null); onChoose() },
                 shape = RoundedCornerShape(26.dp), color = MuralColors.Surface.copy(alpha = .85f)) {

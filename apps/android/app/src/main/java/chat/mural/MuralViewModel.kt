@@ -12,6 +12,7 @@ import chat.mural.network.*
 import java.util.UUID
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
@@ -259,10 +260,42 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         chooseTheme(Practice.talkingTheme(lesson)); lessonCall = true; lessonCallRequested = true
     }
     fun consumeLessonCallRequest() { lessonCallRequested = false }
-    /** Asks the UI to show the Talk tab (e.g. to keep chatting after a lesson). */
-    var showTalkRequested by mutableStateOf(false); private set
-    fun showTalk() { showTalkRequested = true }
-    fun consumeShowTalk() { showTalkRequested = false }
+    /** Starting a lesson during a voice conversation brings the partner in as the teacher. */
+    fun beginLesson() {
+        val lesson = practice.lesson ?: return
+        if (!lessonCall && state == "active" && voiceSession && command("instructions", LessonTeacher.session(lesson, language).take(1000)))
+            lessonCall = true
+        practice.begin()
+    }
+    /** Asks the UI to switch tabs (0 Talk … 3 Practice). */
+    var tabRequest by mutableStateOf<Int?>(null); private set
+    fun showTalk() { tabRequest = 0 }
+    fun consumeTabRequest() { tabRequest = null }
+    /** Keeps the home-screen widget's suggestion current. */
+    fun refreshWidget() {
+        if (!storageReady || !personal.isReady) return
+        runCatching { QuickStartWidget.publish(getApplication(), Daily.suggestion(personal.archive, archive.sessions, language.id, learner.challenge)) }
+    }
+    /** Opens what the widget suggested, once personal learning has loaded. */
+    fun openFromWidget(kindName: String?, key: String?) {
+        val kind = kindName?.let { runCatching { DailySuggestion.Kind.valueOf(it) }.getOrNull() } ?: DailySuggestion.Kind.free
+        viewModelScope.launch {
+            androidx.compose.runtime.snapshotFlow { personal.isReady }.first { it }
+            when (kind) {
+                DailySuggestion.Kind.free -> requestQuickStart()
+                DailySuggestion.Kind.talk -> {
+                    personal.archive.nextTopic?.takeIf { it.languageID == language.id && !isRunning }?.let { chooseTheme(it.theme()) }
+                    requestQuickStart()
+                }
+                DailySuggestion.Kind.review, DailySuggestion.Kind.lesson -> {
+                    tabRequest = 3
+                    if (practice.lesson == null && key != null) (practice.suggestions().firstOrNull { it.key == key }
+                        ?: Curriculum.topic(language.id, key)?.let { PracticeSuggestion(it.key, it.title, PracticeSuggestion.Reason.next, LessonSource.chosen, topic = it) })
+                        ?.let(practice::start)
+                }
+            }
+        }
+    }
     fun closeLesson() {
         if (lessonCall && state == "active") command("instructions", LessonTeacher.CLOSED)
         lessonCall = false; practice.close()
@@ -294,6 +327,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         practice.onEvent = ::onLessonEvent
+        personal.onChanged = ::refreshWidget
         guests?.let { controller -> viewModelScope.launch { controller.state.collect { guestState = it } } }
         viewModelScope.launch {
             try {
@@ -847,6 +881,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         updateSession { it.endedAt = nowSeconds(); it.usageFinal = final }
         lessonCall = false
         state = "ended"
+        refreshWidget()
         notice = when (session?.endReason) {
             "Inactivity" -> getApplication<Application>().getString(R.string.notice_ended_inactivity)
             "Time limit" -> getApplication<Application>().getString(R.string.notice_time_limit_reached)

@@ -302,4 +302,9 @@
     <string name="practice_live_connecting">Calling Mural…</string>
     <string name="practice_live_listening">Listening…</string>
     <string name="practice_live_ended">Call ended</string>
+    <string name="widget_kind_talk">Talk about</string>
+    <string name="widget_kind_review">Time to review</string>
+    <string name="widget_kind_lesson">Practise</string>
+    <string name="widget_kind_free">Mural</string>
+    <string name="topics_for_you">Suggested for you</string>
 </resources>

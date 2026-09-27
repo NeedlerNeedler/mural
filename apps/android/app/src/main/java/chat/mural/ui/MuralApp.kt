@@ -104,7 +104,7 @@ fun MuralApp(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(vm.showTalkRequested) { if (vm.showTalkRequested) { vm.consumeShowTalk(); tab = 0 } }
+    androidx.compose.runtime.LaunchedEffect(vm.tabRequest) { vm.tabRequest?.let { tab = it; showSettings = false; vm.consumeTabRequest() } }
     androidx.compose.runtime.LaunchedEffect(vm.lessonCallRequested) {
         if (vm.lessonCallRequested) { vm.consumeLessonCallRequest(); if (!vm.isRunning) withConsent(CloudAction.StartVoice) }
     }

@@ -141,7 +141,7 @@ private fun LessonFlow(vm: MuralViewModel, lesson: Lesson) {
                         Text(lesson.explanation, Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge)
                     } }
                     if (vm.lessonCall || vm.isRunning) item {
-                        PrimaryButton(stringResource(R.string.practice_start), Modifier.testTag("lesson-start"), onClick = practice::begin)
+                        PrimaryButton(stringResource(R.string.practice_start), Modifier.testTag("lesson-start"), onClick = vm::beginLesson)
                     } else {
                         item { PrimaryButton(stringResource(R.string.practice_start_live), Modifier.testTag("lesson-start-live"), onClick = vm::startLessonCall) }
                         item { Text(stringResource(R.string.practice_live_note), style = MaterialTheme.typography.bodySmall, color = MuralColors.Secondary) }
