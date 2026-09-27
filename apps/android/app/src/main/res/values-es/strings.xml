@@ -307,4 +307,13 @@
     <string name="widget_kind_lesson">Practica</string>
     <string name="widget_kind_free">Mural</string>
     <string name="topics_for_you">Sugerido para ti</string>
+    <string name="openrouter_title">OpenRouter</string>
+    <string name="openrouter_use">Usar OpenRouter para el texto</string>
+    <string name="openrouter_key">Clave de OpenRouter</string>
+    <string name="openrouter_open_keys">Abrir claves de OpenRouter</string>
+    <string name="openrouter_model">Modelo</string>
+    <string name="openrouter_custom_model">Otro modelo (p. ej. proveedor/modelo)</string>
+    <string name="openrouter_use_model">Usar este modelo</string>
+    <string name="openrouter_note">Si está activado, el análisis de errores, tu perfil, las lecciones y la corrección de respuestas usan el modelo que elijas. Las conversaciones de voz, los significados y las búsquedas de palabras siguen en OpenAI, porque OpenRouter no tiene voz en directo. La clave se cifra en este teléfono y nunca se incluye en copias de seguridad.</string>
+    <string name="openrouter_key_note">Pega una clave de openrouter.ai. Se guarda cifrada en este teléfono y solo se envía a OpenRouter.</string>
 </resources>
