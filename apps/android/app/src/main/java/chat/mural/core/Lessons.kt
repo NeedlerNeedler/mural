@@ -93,7 +93,8 @@ object Practice {
      * At most [limit] suggestions: topics due for review, then recurring mistakes not practised lately,
      * then the next untried grammar topic near the learner's level.
      */
-    fun suggestions(personal: PersonalArchive, languageID: String, level: Int, now: Double = nowSeconds(), limit: Int = 3): List<PracticeSuggestion> {
+    fun suggestions(personal: PersonalArchive, languageID: String, level: Int, now: Double = nowSeconds(), limit: Int = 3,
+        sessions: List<SessionRecord> = emptyList()): List<PracticeSuggestion> {
         val out = mutableListOf<PracticeSuggestion>()
         val topics = personal.topics.values.filter { it.languageID == languageID }
         topics.filter { it.dueAt <= now }.sortedBy { it.lastScore }.forEach { t ->
@@ -103,6 +104,8 @@ object Practice {
                 out += PracticeSuggestion(t.key, t.title, PracticeSuggestion.Reason.due, LessonSource.review, grammar, pattern)
         }
         MistakeLog.patterns(personal.mistakes, languageID).filter { p ->
+            MistakeLog.cleanConversations(p, sessions, personal) < MistakeLog.IMPROVING_AFTER
+        }.filter { p ->
             val t = personal.topics[mistakeKey(p)]
             t == null || (t.dueAt <= now && p.lastSeen > t.lastPracticed)
         }.take(2).forEach { p ->

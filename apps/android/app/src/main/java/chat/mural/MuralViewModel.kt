@@ -263,7 +263,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     val practice = PracticeController(viewModelScope, personal,
         language = { language }, meaningLanguage = { archive.preferences.meaningLanguage },
         level = { learner.challenge }, knownWords = { learner.words.take(30).map { it.lemma } },
-        canCall = ::canCallPersonal,
+        canCall = ::canCallPersonal, sessions = { archive.sessions },
         respond = ::personalText,
         describe = { e ->
             val app = getApplication<Application>()

@@ -318,4 +318,9 @@
     <string name="openrouter_key_note">Paste a key from openrouter.ai. It stays encrypted on this phone and is only sent to OpenRouter.</string>
     <string name="wide_transcript_empty">Your conversation will appear here, with meanings.</string>
     <string name="wide_watch_for">Watch for</string>
+    <plurals name="mistakes_improving">
+        <item quantity="one">Improving: not seen in your last %1$d conversation</item>
+        <item quantity="other">Improving: not seen in your last %1$d conversations</item>
+    </plurals>
+    <string name="mistakes_practised">Practised in a lesson: %1$d%%</string>
 </resources>

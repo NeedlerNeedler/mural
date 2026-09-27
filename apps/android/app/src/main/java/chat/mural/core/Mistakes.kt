@@ -119,6 +119,12 @@ object MistakeLog {
         return if (gone.isEmpty()) personal else forget(personal, gone)
     }
 
+    /** Analysed conversations with learner speech since this pattern last appeared. */
+    fun cleanConversations(pattern: MistakePattern, sessions: List<SessionRecord>, personal: PersonalArchive): Int =
+        sessions.count { s -> s.languageID == pattern.examples.first().languageID && s.id in personal.analysed &&
+            (s.endedAt ?: s.startedAt) > pattern.lastSeen && hasLearnerSpeech(s) }
+    const val IMPROVING_AFTER = 3
+
     fun key(pattern: String) = pattern.trim().lowercase().canonical().replace(Regex("\\s+"), " ")
 
     /** Recurring patterns first (seen in more conversations), then the most recent. */

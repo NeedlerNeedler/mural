@@ -19,6 +19,7 @@ class PracticeController(
     private val level: () -> Int,
     private val knownWords: () -> List<String>,
     private val canCall: () -> Boolean,
+    private val sessions: () -> List<SessionRecord> = { emptyList() },
     private val respond: suspend (instructions: String, input: String, schema: JsonObject) -> APIResult,
     private val describe: (Throwable) -> String,
 ) {
@@ -42,7 +43,7 @@ class PracticeController(
     private var job: Job? = null
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun suggestions(): List<PracticeSuggestion> = Practice.suggestions(personal.archive, language().id, level())
+    fun suggestions(): List<PracticeSuggestion> = Practice.suggestions(personal.archive, language().id, level(), sessions = sessions())
 
     fun start(suggestion: PracticeSuggestion) {
         if (preparing != null || checking) return
