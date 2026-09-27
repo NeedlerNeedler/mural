@@ -68,6 +68,12 @@ class PersonalLearning(
             .take(limit).asReversed().forEach { enqueue(it.id) }
     }
 
+    /** After the learner fixes a key or provider, give conversations that failed another chance. */
+    fun retryFailed() {
+        if (!isReady) return
+        if (archive.failures.isNotEmpty()) update(archive.copy(failures = emptyMap()))
+        catchUp()
+    }
     fun updateProfile(text: String) { update(archive.copy(profile = text.take(MistakeLog.MAX_PROFILE))) }
     fun useInConversations(enabled: Boolean) { update(archive.copy(useInConversations = enabled)) }
     fun edit(change: (PersonalArchive) -> PersonalArchive) { update(change(archive)) }

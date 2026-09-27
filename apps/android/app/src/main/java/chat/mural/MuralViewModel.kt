@@ -236,7 +236,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         openRouterModel = id; openRouterPrefs.edit().putString("model", id).apply()
     }
     fun saveOpenRouterKey(key: String) {
-        try { openRouterCredentials.save(key); hasOpenRouterKey = openRouterCredentials.hasKey; if (hasOpenRouterKey) enableOpenRouter(true)
+        try { openRouterCredentials.save(key); hasOpenRouterKey = openRouterCredentials.hasKey; personal.retryFailed(); if (hasOpenRouterKey) enableOpenRouter(true)
             notice = getApplication<Application>().getString(R.string.notice_key_saved) }
         catch (e: Exception) { presentError(e, R.string.error_key_save_failed) }
     }
@@ -287,7 +287,13 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     fun startLessonCall() {
         val lesson = practice.lesson ?: return
         if (isRunning) return
-        chooseTheme(Practice.talkingTheme(lesson)); lessonCall = true; lessonCallRequested = true
+        chooseTheme(Practice.talkingTheme(lesson)); lessonCallRequestedAt = nowSeconds(); lessonCallRequested = true
+    }
+    /** A lesson call only counts if the voice session starts soon after it was requested. */
+    private var lessonCallRequestedAt: Double? = null
+    private fun claimPendingLessonCall() {
+        val requested = lessonCallRequestedAt; lessonCallRequestedAt = null
+        lessonCall = requested != null && nowSeconds() - requested < 120 && practice.lesson != null
     }
     fun consumeLessonCallRequest() { lessonCallRequested = false }
     /** Starting a lesson during a voice conversation brings the partner in as the teacher. */
@@ -328,7 +334,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun closeLesson() {
         if (lessonCall && state == "active") command("instructions", LessonTeacher.CLOSED)
-        lessonCall = false; practice.close()
+        lessonCall = false; lessonCallRequestedAt = null; practice.close()
     }
     /** What the learner said aloud since [since], for answering an exercise by voice. */
     fun learnerSpeechSince(since: Double): String = session?.takeIf { lessonCall }?.fragments
@@ -759,7 +765,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun saveKey(key: String, useAfterSave: Boolean = true) {
         if (isRunning) return
-        try { credentials.save(key); hasKey = credentials.hasKey; providerIssue = null; if (useAfterSave) selectConversationProvider(ConversationProvider.PERSONAL_KEY); recoverFinalAssessments(); personal.catchUp(); notice = getApplication<Application>().getString(R.string.notice_key_saved) }
+        try { credentials.save(key); hasKey = credentials.hasKey; providerIssue = null; if (useAfterSave) selectConversationProvider(ConversationProvider.PERSONAL_KEY); recoverFinalAssessments(); personal.retryFailed(); notice = getApplication<Application>().getString(R.string.notice_key_saved) }
         catch (e: Exception) { presentError(e, R.string.error_key_save_failed) }
     }
     fun deleteKey() {
@@ -848,6 +854,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         newSession(true); state = "connecting"
         val id = session!!.id
         val module = language
+        claimPendingLessonCall()
         val instructions = conversationInstructions()
         val history = ConversationHistory.messages(session)
         if (choice == ConversationProvider.HOSTED_MINUTES) accountChangeBlocked = true
@@ -955,6 +962,8 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                 if (conversationProvider == ConversationProvider.PERSONAL_KEY) providerIssue = null
                 updateSession { it.providerID = (event["session"] as? JsonObject)?.get("id")?.jsonPrimitive?.content ?: it.providerID }
                 command("instructions", practice.lesson?.takeIf { lessonCall }?.let { LessonTeacher.greeting(it, language) } ?: TeachingPolicy.greeting(language)); startDurationChecks()
+                // Exercises started while the call was connecting.
+                practice.lesson?.takeIf { lessonCall && practice.index in it.exercises.indices }?.let { command("instructions", LessonTeacher.shown(it, practice.index)) }
             }
             "session.input_transcript.delta", "session.output_transcript.delta" -> {
                 val text = event["delta"]?.jsonPrimitive?.contentOrNull ?: return
@@ -1003,7 +1012,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     var wrappingUp by mutableStateOf(false); private set
     private var lastSpeechAt = 0.0
     private fun startDurationChecks() {
-        durationJob?.cancel(); wrappingUp = false
+        durationJob?.cancel(); wrappingUp = false; lastSpeechAt = activityNow()
         durationJob = viewModelScope.launch {
             while (state == "active") {
                 delay(1000)
@@ -1014,7 +1023,8 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                 val elapsed = nowSeconds() - current.startedAt
                 val limit = archive.preferences.sessionMinutes * 60.0
                 if (voiceSession && !wrappingUp && elapsed > limit - PersonalContext.wrapUpLeadSeconds(archive.preferences.sessionMinutes)) {
-                    wrappingUp = command("instructions", PersonalContext.wrapUp(language, personal.archive))
+                    // Wrap-up has begun even if this one update fails to send; the grace period still applies.
+                    wrappingUp = true; command("instructions", PersonalContext.wrapUp(language, personal.archive))
                 }
                 // After a wrap-up, let the goodbye finish: end at the first quiet moment, within a short grace period.
                 val quiet = activityNow() - lastSpeechAt > 3.0
