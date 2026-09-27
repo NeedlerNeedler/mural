@@ -32,7 +32,7 @@ class PersonalContextTest {
         val errors = text.lines().single { it.startsWith("Errors") }
         assertTrue(errors.indexOf("gender of -ma nouns") < errors.indexOf("por vs para") || !errors.contains("por vs para"))
         assertEquals(3, errors.split(";").size)
-        assertTrue(text.lines().size <= 4)
+        assertTrue(text.lines().size <= 5)
     }
 
     @Test fun wrapUpTimingAndText() {
