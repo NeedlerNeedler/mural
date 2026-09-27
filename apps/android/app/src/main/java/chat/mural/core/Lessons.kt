@@ -103,9 +103,8 @@ object Practice {
             if (grammar != null || pattern != null)
                 out += PracticeSuggestion(t.key, t.title, PracticeSuggestion.Reason.due, LessonSource.review, grammar, pattern)
         }
-        MistakeLog.patterns(personal.mistakes, languageID).filter { p ->
-            MistakeLog.cleanConversations(p, sessions, personal) < MistakeLog.IMPROVING_AFTER
-        }.filter { p ->
+        val clean = MistakeLog.cleanCounter(sessions, personal, languageID)
+        MistakeLog.patterns(personal.mistakes, languageID).filter { p -> clean(p) < MistakeLog.IMPROVING_AFTER }.filter { p ->
             val t = personal.topics[mistakeKey(p)]
             t == null || (t.dueAt <= now && p.lastSeen > t.lastPracticed)
         }.take(2).forEach { p ->

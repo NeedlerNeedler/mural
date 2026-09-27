@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,7 +57,10 @@ fun WordsMistakesToggle(showMistakes: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 fun MistakesScreen(vm: MuralViewModel, onShowWords: () -> Unit, standalone: Boolean = true) {
-    val patterns = vm.personal.patterns(vm.language.id)
+    val personal = vm.personal.archive
+    val sessions = vm.archive.sessions
+    val patterns = remember(Ref(personal), vm.language.id) { vm.personal.patterns(vm.language.id) }
+    val clean = remember(Ref(sessions), Ref(personal), vm.language.id) { MistakeLog.cleanCounter(sessions, personal, vm.language.id) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
         Modifier.fillMaxSize().testTag("mistakes-screen").padding(horizontal = 22.dp),
@@ -79,9 +83,8 @@ fun MistakesScreen(vm: MuralViewModel, onShowWords: () -> Unit, standalone: Bool
                 }
             }
         } else items(patterns, key = { it.key }) { pattern ->
-            val clean = MistakeLog.cleanConversations(pattern, vm.archive.sessions, vm.personal.archive)
-            val practised = vm.personal.archive.topics[Practice.mistakeKey(pattern)]
-            PatternCard(pattern, expanded == pattern.key, clean, practised?.lastScore) { expanded = if (expanded == pattern.key) null else pattern.key }
+            val practised = personal.topics[Practice.mistakeKey(pattern)]
+            PatternCard(pattern, expanded == pattern.key, clean(pattern), practised?.lastScore) { expanded = if (expanded == pattern.key) null else pattern.key }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }

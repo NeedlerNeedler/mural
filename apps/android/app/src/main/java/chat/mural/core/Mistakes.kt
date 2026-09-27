@@ -121,8 +121,14 @@ object MistakeLog {
 
     /** Analysed conversations with learner speech since this pattern last appeared. */
     fun cleanConversations(pattern: MistakePattern, sessions: List<SessionRecord>, personal: PersonalArchive): Int =
-        sessions.count { s -> s.languageID == pattern.examples.first().languageID && s.id in personal.analysed &&
-            (s.endedAt ?: s.startedAt) > pattern.lastSeen && hasLearnerSpeech(s) }
+        cleanCounter(sessions, personal, pattern.examples.first().languageID)(pattern)
+
+    /** Builds the transcript check once, for counting many patterns cheaply. */
+    fun cleanCounter(sessions: List<SessionRecord>, personal: PersonalArchive, languageID: String): (MistakePattern) -> Int {
+        val ends = sessions.filter { it.languageID == languageID && it.id in personal.analysed && hasLearnerSpeech(it) }
+            .map { it.endedAt ?: it.startedAt }
+        return { pattern -> ends.count { it > pattern.lastSeen } }
+    }
     const val IMPROVING_AFTER = 3
 
     fun key(pattern: String) = pattern.trim().lowercase().canonical().replace(Regex("\\s+"), " ")

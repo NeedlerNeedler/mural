@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,7 +60,7 @@ fun PracticeScreen(vm: MuralViewModel) {
 @Composable
 private fun PracticeHome(vm: MuralViewModel) {
     val practice = vm.practice
-    val suggestions = practice.suggestions()
+    val suggestions = remember(Ref(vm.personal.archive), Ref(vm.archive.sessions), vm.language.id) { practice.suggestions() }
     val topics = Curriculum.topics(vm.language.id)
     val progress = vm.personal.archive.topics
     LazyColumn(Modifier.fillMaxSize().testTag("practice-screen").padding(horizontal = 22.dp),
