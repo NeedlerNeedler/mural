@@ -126,6 +126,10 @@ private fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: 
 private fun LessonFlow(vm: MuralViewModel, lesson: Lesson) {
     val practice = vm.practice
     val index = practice.index
+    // Registered at screen level, not inside a list item, so a recogniser result is never dropped.
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(practice::answer)
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp).testTag("lesson")) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SoftRoundButton(MuralSymbol.Close, stringResource(R.string.practice_close), onClick = vm::closeLesson, diameter = 40.dp)
@@ -150,14 +154,17 @@ private fun LessonFlow(vm: MuralViewModel, lesson: Lesson) {
                         Text(lesson.explanation, Modifier.padding(20.dp), style = MaterialTheme.typography.bodyLarge)
                     } }
                     if (vm.lessonCall || vm.isRunning) item {
-                        PrimaryButton(stringResource(R.string.practice_start), Modifier.testTag("lesson-start"), onClick = vm::beginLesson)
+                        PrimaryButton(stringResource(if (vm.state == "connecting") R.string.practice_live_connecting else R.string.practice_start),
+                            Modifier.testTag("lesson-start"), enabled = vm.state != "connecting", onClick = vm::beginLesson)
                     } else {
                         item { PrimaryButton(stringResource(R.string.practice_start_live), Modifier.testTag("lesson-start-live"), onClick = vm::startLessonCall) }
                         item { Text(stringResource(R.string.practice_live_note), style = MaterialTheme.typography.bodySmall, color = MuralColors.Secondary) }
                         item { MuralTextButton(onClick = practice::begin, modifier = Modifier.testTag("lesson-start")) { Text(stringResource(R.string.practice_start_quiet)) } }
                     }
                 }
-                index < lesson.exercises.size -> item(key = "exercise-$index") { ExerciseView(vm, lesson.exercises[index]) }
+                index < lesson.exercises.size -> item(key = "exercise-$index") {
+                    ExerciseView(vm, lesson.exercises[index], onListen = speech::launch)
+                }
                 else -> item { LessonSummary(vm, lesson) }
             }
         }
@@ -166,15 +173,12 @@ private fun LessonFlow(vm: MuralViewModel, lesson: Lesson) {
 }
 
 @Composable
-private fun ExerciseView(vm: MuralViewModel, exercise: Exercise) {
+private fun ExerciseView(vm: MuralViewModel, exercise: Exercise, onListen: (Intent) -> Unit) {
     val practice = vm.practice
     val result = practice.current
     var typed by rememberSaveable { mutableStateOf("") }
     var typeInstead by rememberSaveable { mutableStateOf(false) }
     var speechUnavailable by rememberSaveable { mutableStateOf(false) }
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { typed = it; practice.answer(it) }
-    }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(stringResource(when (exercise.kind) {
             ExerciseKind.choice -> R.string.practice_kind_choice
@@ -213,7 +217,7 @@ private fun ExerciseView(vm: MuralViewModel, exercise: Exercise) {
                             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, vm.language.locale)
                             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                        try { speech.launch(intent) } catch (_: ActivityNotFoundException) { speechUnavailable = true; typeInstead = true }
+                        try { onListen(intent) } catch (_: ActivityNotFoundException) { speechUnavailable = true; typeInstead = true }
                     }.testTag("lesson-speak"), contentAlignment = Alignment.Center) {
                         Surface(Modifier.fillMaxSize(), shape = CircleShape, color = MuralColors.Orange) {}
                         if (practice.checking) CircularProgressIndicator(Modifier.size(25.dp), color = MuralColors.Ink, strokeWidth = 2.dp)
