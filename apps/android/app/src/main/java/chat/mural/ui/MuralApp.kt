@@ -99,7 +99,7 @@ fun MuralApp(
 
     androidx.compose.runtime.LaunchedEffect(vm.quickStartRequested, vm.loadingHistory, prefs.hasOnboarded) {
         if (vm.quickStartRequested && !vm.loadingHistory && prefs.hasOnboarded) {
-            vm.consumeQuickStart(); tab = 0; showSettings = false
+            vm.consumeQuickStart(); vm.cancelPendingLessonCall(); tab = 0; showSettings = false
             if (!vm.isRunning) withConsent(CloudAction.StartVoice)
         }
     }
@@ -158,7 +158,7 @@ fun MuralApp(
                                 vm = vm,
                                 onOpenAdvanced = { focusAdvanced = true; showSettings = true },
                                 microphoneMessage = microphoneMessage,
-                                onMicrophone = { withConsent(CloudAction.StartVoice) },
+                                onMicrophone = { vm.cancelPendingLessonCall(); withConsent(CloudAction.StartVoice) },
                                 onOpenAppSettings = onOpenAppSettings,
                                 onSendTyped = { text -> withConsent(CloudAction.SendTyped(text)) },
                                 onLookup = { word, sentence -> withConsent(CloudAction.Lookup(word, sentence)) },

@@ -64,7 +64,7 @@ object MistakeLog {
     const val MAX_ATTEMPTS = 3
     const val MAX_PROFILE = 700
     /** Bumped when the analysis gains new outputs, so earlier conversations are analysed again. */
-    private const val ANALYSIS_VERSION = "v2"
+    private const val ANALYSIS_VERSION = "v3"
 
     /** Changes when any learner passage is corrected, so stale mistakes are replaced. */
     fun revision(session: SessionRecord): String = ANALYSIS_VERSION + ":" +

@@ -296,9 +296,12 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         lessonCall = requested != null && nowSeconds() - requested < 120 && practice.lesson != null
     }
     fun consumeLessonCallRequest() { lessonCallRequested = false }
+    /** Any start that doesn't come from the lesson screen is an ordinary conversation. */
+    fun cancelPendingLessonCall() { lessonCallRequestedAt = null }
     /** Starting a lesson during a voice conversation brings the partner in as the teacher. */
     fun beginLesson() {
         val lesson = practice.lesson ?: return
+        if (state == "connecting") return
         if (!lessonCall && state == "active" && voiceSession && command("instructions", LessonTeacher.session(lesson, language).take(1000)))
             lessonCall = true
         practice.begin()
@@ -325,9 +328,13 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 DailySuggestion.Kind.review, DailySuggestion.Kind.lesson -> {
                     tabRequest = 3
-                    if (practice.lesson == null && key != null) (practice.suggestions().firstOrNull { it.key == key }
-                        ?: Curriculum.topic(language.id, key)?.let { PracticeSuggestion(it.key, it.title, PracticeSuggestion.Reason.next, LessonSource.chosen, topic = it) })
-                        ?.let(practice::start)
+                    // The widget may be out of date: fall back to the same topic or mistake, then to today's top suggestion.
+                    val suggestions = practice.suggestions()
+                    if (practice.lesson == null) (suggestions.firstOrNull { it.key == key }
+                        ?: key?.let { Curriculum.topic(language.id, it) }?.let { PracticeSuggestion(it.key, it.title, PracticeSuggestion.Reason.next, LessonSource.chosen, topic = it) }
+                        ?: MistakeLog.patterns(personal.archive.mistakes, language.id).firstOrNull { Practice.mistakeKey(it) == key }
+                            ?.let { PracticeSuggestion(Practice.mistakeKey(it), it.pattern, PracticeSuggestion.Reason.mistakes, LessonSource.mistakes, pattern = it) }
+                        ?: suggestions.firstOrNull())?.let(practice::start)
                 }
             }
         }
