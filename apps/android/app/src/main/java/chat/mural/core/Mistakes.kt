@@ -33,6 +33,10 @@ data class PersonalArchive(
     val summaries: Map<String, String> = emptyMap(),
     /** Whether the profile, last recap and recurring errors are offered to the conversation partner. */
     val useInConversations: Boolean = true,
+    /** Finished practice lessons, newest last. */
+    val lessons: List<Lesson> = emptyList(),
+    /** Topic or mistake key → spaced-review state. */
+    val topics: Map<String, TopicProgress> = emptyMap(),
 )
 
 /** One recurring kind of error, most relevant first. */

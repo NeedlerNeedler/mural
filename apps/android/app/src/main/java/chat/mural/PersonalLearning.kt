@@ -67,6 +67,7 @@ class PersonalLearning(
 
     fun updateProfile(text: String) { update(archive.copy(profile = text.take(MistakeLog.MAX_PROFILE))) }
     fun useInConversations(enabled: Boolean) { update(archive.copy(useInConversations = enabled)) }
+    fun edit(change: (PersonalArchive) -> PersonalArchive) { update(change(archive)) }
     private fun update(next: PersonalArchive) { if (!ready) return; archive = next; scope.launch { persist() } }
 
     fun enqueue(sessionID: String) {

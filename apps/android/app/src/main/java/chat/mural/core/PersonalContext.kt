@@ -9,6 +9,8 @@ object PersonalContext {
         personal.profile.takeIf { it.isNotBlank() }?.let { lines += "About the learner: ${it.take(MistakeLog.MAX_PROFILE)}" }
         sessions.filter { it.languageID == languageID && it.endedAt != null }.sortedByDescending { it.startedAt }
             .firstNotNullOfOrNull { personal.summaries[it.id] }?.let { lines += "Last conversation: $it" }
+        personal.lessons.lastOrNull { it.languageID == languageID && it.completedAt != null && nowSeconds() - it.completedAt < 3 * 86400 }
+            ?.let { lines += "Recently practised in a lesson: ${it.title}. Give natural chances to use it." }
         val errors = recurring(personal, languageID)
         if (errors.isNotEmpty()) lines += "Errors they tend to make (if one comes up, correct it as you normally would): " +
             errors.joinToString("; ") { p -> p.examples.first().let { "${p.pattern} (\"${it.said}\" → \"${it.corrected}\")" } }

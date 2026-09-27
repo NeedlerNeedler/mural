@@ -104,6 +104,11 @@ fun MuralApp(
         }
     }
 
+    androidx.compose.runtime.LaunchedEffect(vm.showTalkRequested) { if (vm.showTalkRequested) { vm.consumeShowTalk(); tab = 0 } }
+    androidx.compose.runtime.LaunchedEffect(vm.lessonCallRequested) {
+        if (vm.lessonCallRequested) { vm.consumeLessonCallRequest(); if (!vm.isRunning) withConsent(CloudAction.StartVoice) }
+    }
+
     MuralTheme {
         Surface(Modifier.fillMaxSize(), color = MuralColors.Cream) {
             if (vm.loadingHistory) {
@@ -162,6 +167,7 @@ fun MuralApp(
                                 onCurrentTopic = { query -> withConsent(CloudAction.CurrentTopic(query)) },
                             )
                             2 -> WordsScreen(vm)
+                            3 -> PracticeScreen(vm)
                         }
                     }
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(108.dp)

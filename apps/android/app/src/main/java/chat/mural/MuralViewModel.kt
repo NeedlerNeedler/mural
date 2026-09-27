@@ -230,6 +230,56 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                 if (session?.id == id) session = clone(updated)
             }
         })
+    /** Practice lessons built from the learner's mistakes, level and profile. */
+    val practice = PracticeController(viewModelScope, personal,
+        language = { language }, meaningLanguage = { archive.preferences.meaningLanguage },
+        level = { learner.challenge }, knownWords = { learner.words.take(30).map { it.lemma } },
+        canCall = { storageReady && hasKey && archive.preferences.aiConsentVersion == 1 },
+        respond = { instructions, input, schema -> api.respond(instructions, input, schema, purpose = HelperPurpose.ASSESSMENT) },
+        describe = { e ->
+            val app = getApplication<Application>()
+            when {
+                !hasKey -> app.getString(R.string.error_missing_key)
+                archive.preferences.aiConsentVersion != 1 -> app.getString(R.string.error_accept_ai_consent)
+                else -> resolveMessage(e, R.string.practice_error)
+            }
+        })
+    /** Ends a lesson with a short voice conversation that invites the same grammar. */
+    fun practiseByTalking(lesson: Lesson) {
+        if (isRunning) return
+        closeLesson(); chooseTheme(Practice.talkingTheme(lesson)); requestQuickStart()
+    }
+    /** True while the voice conversation doubles as a live lesson with a teacher. */
+    var lessonCall by mutableStateOf(false); private set
+    /** Consumed by the UI, which runs consent and microphone checks without leaving Practice. */
+    var lessonCallRequested by mutableStateOf(false); private set
+    fun startLessonCall() {
+        val lesson = practice.lesson ?: return
+        if (isRunning) return
+        chooseTheme(Practice.talkingTheme(lesson)); lessonCall = true; lessonCallRequested = true
+    }
+    fun consumeLessonCallRequest() { lessonCallRequested = false }
+    /** Asks the UI to show the Talk tab (e.g. to keep chatting after a lesson). */
+    var showTalkRequested by mutableStateOf(false); private set
+    fun showTalk() { showTalkRequested = true }
+    fun consumeShowTalk() { showTalkRequested = false }
+    fun closeLesson() {
+        if (lessonCall && state == "active") command("instructions", LessonTeacher.CLOSED)
+        lessonCall = false; practice.close()
+    }
+    /** What the learner said aloud since [since], for answering an exercise by voice. */
+    fun learnerSpeechSince(since: Double): String = session?.takeIf { lessonCall }?.fragments
+        ?.filter { it.speaker == Speaker.user && !it.typed && it.receivedAt >= since }?.sortedBy { it.startMS }
+        ?.let { Passage.join(it.map { f -> f.text }) }?.trim().orEmpty()
+    private fun onLessonEvent(event: PracticeController.Event) {
+        if (!lessonCall || state != "active" || !voiceSession) return
+        activity.learnerEngaged(activityNow()); inactivitySeconds = null
+        command("instructions", when (event) {
+            is PracticeController.Event.Shown -> LessonTeacher.shown(event.lesson, event.index)
+            is PracticeController.Event.Answered -> LessonTeacher.answered(event.result)
+            is PracticeController.Event.Finished -> LessonTeacher.finished(event.lesson)
+        })
+    }
     private val languageDetector = LanguageDetector(application)
     private var languageCheckJob: Job? = null
     private var lastLanguageRedirect: String? = null
@@ -243,6 +293,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     private var generation = 0
 
     init {
+        practice.onEvent = ::onLessonEvent
         guests?.let { controller -> viewModelScope.launch { controller.state.collect { guestState = it } } }
         viewModelScope.launch {
             try {
@@ -794,6 +845,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         delegations.values.toList().forEach { it.cancel() }; delegations.clear()
         transport.disconnect(); inputLevel = 0.0; outputLevel = 0.0; working = false; isMuted = false
         updateSession { it.endedAt = nowSeconds(); it.usageFinal = final }
+        lessonCall = false
         state = "ended"
         notice = when (session?.endReason) {
             "Inactivity" -> getApplication<Application>().getString(R.string.notice_ended_inactivity)
@@ -836,7 +888,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                 state = "active"; activity = ConversationActivity(activityNow()); conversationPace = ConversationPace(); inactivitySeconds = null
                 if (conversationProvider == ConversationProvider.PERSONAL_KEY) providerIssue = null
                 updateSession { it.providerID = (event["session"] as? JsonObject)?.get("id")?.jsonPrimitive?.content ?: it.providerID }
-                command("instructions", TeachingPolicy.greeting(language)); startDurationChecks()
+                command("instructions", practice.lesson?.takeIf { lessonCall }?.let { LessonTeacher.greeting(it, language) } ?: TeachingPolicy.greeting(language)); startDurationChecks()
             }
             "session.input_transcript.delta", "session.output_transcript.delta" -> {
                 val text = event["delta"]?.jsonPrimitive?.contentOrNull ?: return
@@ -875,7 +927,8 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     private fun conversationInstructions(): String {
         val base = TeachingPolicy.voice(language, learner, selectedTheme, archive.preferences.interests, archive.preferences.meaningLanguage)
         val personalLines = PersonalContext.voice(personal.archive, archive.sessions, language.id)
-        return if (personalLines.isEmpty()) base else base + "\n" + personalLines
+        val teacher = practice.lesson?.takeIf { lessonCall }?.let { LessonTeacher.session(it, language) }.orEmpty()
+        return listOf(base, personalLines, teacher).filter { it.isNotEmpty() }.joinToString("\n")
     }
     /** Set by the home-screen widget; the UI consumes it once history has loaded. */
     var quickStartRequested by mutableStateOf(false); private set
@@ -903,6 +956,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                     notice = getApplication<Application>().getString(R.string.notice_time_limit_reached); end("Time limit"); break
                 }
                 inactivitySeconds = null
+                if (lessonCall && practice.lesson != null) activity.learnerEngaged(activityNow())
                 if (voiceSession) when (val next = activity.tick(activityNow(), isMuted, working || delegations.isNotEmpty())) {
                     ConversationActivity.Action.CheckIn -> command("instructions", TeachingPolicy.checkIn(language))
                     is ConversationActivity.Action.Warning -> inactivitySeconds = next.seconds
