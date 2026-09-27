@@ -189,7 +189,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleQuickStart(intent: Intent?) {
-        if (intent?.action == QuickStartWidget.ACTION_QUICK_START) vm.requestQuickStart()
+        if (intent?.action == QuickStartWidget.ACTION_QUICK_START)
+            vm.openFromWidget(intent.getStringExtra(QuickStartWidget.EXTRA_KIND), intent.getStringExtra(QuickStartWidget.EXTRA_KEY))
     }
 
     override fun onStart() {
@@ -200,7 +201,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) vm.background()
+        if (!isChangingConfigurations) { vm.background(); vm.refreshWidget() }
         super.onStop()
     }
 

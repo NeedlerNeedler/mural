@@ -37,7 +37,14 @@ data class PersonalArchive(
     val lessons: List<Lesson> = emptyList(),
     /** Topic or mistake key → spaced-review state. */
     val topics: Map<String, TopicProgress> = emptyMap(),
+    /** A conversation idea for next time, suggested after the latest analysis. */
+    val nextTopic: NextTopic? = null,
 )
+
+@Serializable
+data class NextTopic(val languageID: String, val title: String, val situation: String, val createdAt: Double = nowSeconds()) {
+    fun theme() = ConversationTheme("next", title, "Suggested for you", "sparkles", "For you", situation, 1)
+}
 
 /** One recurring kind of error, most relevant first. */
 data class MistakePattern(val key: String, val pattern: String, val category: MistakeCategory,
@@ -87,7 +94,8 @@ object MistakeLog {
     }
 
     fun record(personal: PersonalArchive, session: SessionRecord, mistakes: List<Mistake>,
-        summary: String = "", profile: String = "") = personal.copy(
+        summary: String = "", profile: String = "", next: NextTopic? = null) = personal.copy(
+        nextTopic = next?.takeIf { n -> personal.nextTopic.let { it == null || it.createdAt <= n.createdAt } } ?: personal.nextTopic,
         mistakes = personal.mistakes.filterNot { it.sessionID == session.id } + mistakes,
         analysed = personal.analysed + (session.id to revision(session)),
         failures = personal.failures - session.id,
@@ -123,7 +131,15 @@ object MistakeLog {
 
     @Serializable data class Proposal(val passageID: String, val category: MistakeCategory, val pattern: String,
         val said: String, val corrected: String, val explanation: String)
-    @Serializable data class Response(val mistakes: List<Proposal>, val summary: String = "", val profile: String = "")
+    @Serializable data class Response(val mistakes: List<Proposal>, val summary: String = "", val profile: String = "",
+        val nextTopicTitle: String = "", val nextTopicSituation: String = "") {
+        /** Dated by the conversation, so re-analysing old conversations never replaces a newer idea. */
+        fun nextTopic(session: SessionRecord): NextTopic? {
+            val title = nextTopicTitle.trim().take(60); val situation = nextTopicSituation.trim().take(400)
+            if (title.isEmpty() || situation.isEmpty()) return null
+            return NextTopic(session.languageID, title, situation, session.endedAt ?: session.startedAt)
+        }
+    }
 
     fun instructions(language: LanguageModule, meaningLanguage: String, knownPatterns: List<String>): String {
         val known = if (knownPatterns.isEmpty()) "" else
@@ -135,6 +151,7 @@ For each error: passageID is the exact ID shown for that USER passage; said is a
 Report at most ${MAX_PER_SESSION}, most important first. If there are no clear errors, return an empty list. Never invent errors.$known
 summary: one short English sentence on what was discussed and how the learner managed, for picking up next time.
 profile: rewrite PREVIOUS PROFILE in English, adding durable things learned in this conversation: who the learner is, goals, interests, people and plans they mentioned, topics they return to, and a brief note on their current ${language.name} level and confidence. Keep earlier facts unless the conversation contradicts them. Plain sentences, at most ${MAX_PROFILE} characters. Leave out passwords, contact details and addresses.
+nextTopicTitle and nextTopicSituation: an idea for the next conversation that this learner would enjoy and that helps them improve, such as following up something they mentioned or a real situation that calls for grammar they struggled with. The title is short and inviting, in English (at most 6 words). The situation is one or two English sentences telling the conversation partner how to set it up.
 """.trimIndent()
     }
 
@@ -150,7 +167,7 @@ profile: rewrite PREVIOUS PROFILE in English, adding durable things learned in t
             put("type", "object"); put("properties", JsonObject(fields))
             put("required", JsonArray(fields.keys.map(::JsonPrimitive))); put("additionalProperties", false)
         }
-        return obj(mapOf("summary" to string(), "profile" to string(), "mistakes" to buildJsonObject {
+        return obj(mapOf("summary" to string(), "profile" to string(), "nextTopicTitle" to string(), "nextTopicSituation" to string(), "mistakes" to buildJsonObject {
             put("type", "array")
             put("items", obj(mapOf(
                 "passageID" to string(),

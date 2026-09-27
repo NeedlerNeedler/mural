@@ -43,7 +43,10 @@ class PersonalLearning(
 ) {
     var archive by mutableStateOf(PersonalArchive()); private set
     var analysing by mutableStateOf(false); private set
-    private var ready = false
+    /** True once personal.json has been loaded. */
+    var isReady by mutableStateOf(false); private set
+    /** Called after every saved change, e.g. to refresh the home-screen widget. */
+    var onChanged: () -> Unit = {}
     private val writes = Mutex()
     private val queue = ArrayDeque<String>()
     private var worker: Job? = null
@@ -51,7 +54,7 @@ class PersonalLearning(
 
     fun start() = scope.launch {
         archive = MistakeLog.prune(load(), sessions())
-        ready = true
+        isReady = true
         persist(); catchUp()
     }
 
@@ -60,7 +63,7 @@ class PersonalLearning(
     /** The newest finished conversations, bounded per launch to keep spending predictable,
      * analysed oldest first so the profile builds up in the order things happened. */
     fun catchUp(limit: Int = 10) {
-        if (!ready) return
+        if (!isReady) return
         sessions().filter { MistakeLog.needsAnalysis(it, archive) }.sortedByDescending { it.startedAt }
             .take(limit).asReversed().forEach { enqueue(it.id) }
     }
@@ -68,10 +71,10 @@ class PersonalLearning(
     fun updateProfile(text: String) { update(archive.copy(profile = text.take(MistakeLog.MAX_PROFILE))) }
     fun useInConversations(enabled: Boolean) { update(archive.copy(useInConversations = enabled)) }
     fun edit(change: (PersonalArchive) -> PersonalArchive) { update(change(archive)) }
-    private fun update(next: PersonalArchive) { if (!ready) return; archive = next; scope.launch { persist() } }
+    private fun update(next: PersonalArchive) { if (!isReady) return; archive = next; scope.launch { persist() } }
 
     fun enqueue(sessionID: String) {
-        if (!ready || sessionID in queue) return
+        if (!isReady || sessionID in queue) return
         queue.addLast(sessionID)
         if (worker?.isActive != true) worker = scope.launch { drain() }
     }
@@ -110,12 +113,13 @@ class PersonalLearning(
         // The conversation may have been deleted or corrected while the request was running.
         val current = sessions().firstOrNull { it.id == session.id } ?: return
         if (MistakeLog.revision(current) != MistakeLog.revision(session)) return
-        archive = MistakeLog.record(archive, session, found, response.summary, response.profile); persist()
+        archive = MistakeLog.record(archive, session, found, response.summary, response.profile, response.nextTopic(session)); persist()
     }
 
     private suspend fun persist() {
-        if (!ready) return
+        if (!isReady) return
         val snapshot = archive
+        onChanged()
         // A failed write is not fatal: everything here can be re-derived from the conversations.
         try { writes.withLock { withContext(Dispatchers.IO) { store(snapshot) } } }
         catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
