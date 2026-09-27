@@ -227,4 +227,28 @@
     <string name="consent_decline_button">Ahora no</string>
     <string name="error_guest_secure_storage_unavailable">Mural no pudo restaurar los datos guardados de tu prueba gratuita. Tu historial de aprendizaje sigue disponible. Reinicia la aplicación para intentarlo de nuevo.</string>
     <string name="error_sign_in_finishing_startup">Mural aún está guardando tu conversación. Intenta iniciar sesión de nuevo dentro de unos instantes.</string>
+    <string name="mistakes_tab_title">Errores</string>
+    <string name="mistakes_title">Qué trabajar.</string>
+    <string name="mistakes_subtitle">Errores de tus conversaciones, agrupados por la regla que hay detrás.</string>
+    <string name="mistakes_analysing">Revisando tu última conversación…</string>
+    <string name="mistakes_empty_title">Aún no hay nada.</string>
+    <string name="mistakes_empty_subtitle">Después de cada conversación, Mural repasa lo que dijiste y anota aquí los errores claros.</string>
+    <string name="mistakes_show_all">Ver todos los ejemplos</string>
+    <string name="mistakes_category_agreement">Género y concordancia</string>
+    <string name="mistakes_category_verb_form">Forma verbal</string>
+    <string name="mistakes_category_tense_mood">Tiempo y modo</string>
+    <string name="mistakes_category_ser_estar">Ser o estar</string>
+    <string name="mistakes_category_preposition">Preposiciones</string>
+    <string name="mistakes_category_word_choice">Elección de palabras</string>
+    <string name="mistakes_category_false_friend">Falso amigo</string>
+    <string name="mistakes_category_word_order">Orden de palabras</string>
+    <string name="mistakes_category_other">Otros</string>
+    <plurals name="mistakes_times">
+        <item quantity="one">%1$d vez</item>
+        <item quantity="other">%1$d veces</item>
+    </plurals>
+    <plurals name="mistakes_conversations">
+        <item quantity="one">%1$d conversación</item>
+        <item quantity="other">%1$d conversaciones</item>
+    </plurals>
 </resources>

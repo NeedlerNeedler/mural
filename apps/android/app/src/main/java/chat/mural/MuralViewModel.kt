@@ -215,6 +215,21 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         return MeaningResult(result.text, result.usage.input, result.usage.output)
     }
     private val finalAssessments = FinalAssessmentQueue(viewModelScope) { snapshot, passage -> requestAssessment(snapshot, passage) }
+    private val personalRepository = PersonalRepository(application)
+    /** Mistakes and other personal learning, analysed after each conversation with the learner's own key. */
+    val personal = PersonalLearning(viewModelScope,
+        load = { withContext(Dispatchers.IO) { personalRepository.load() } },
+        store = personalRepository::save,
+        sessions = { archive.sessions.filterNot { it.id in hostedSessionIDs } },
+        canCall = { storageReady && hasKey && archive.preferences.aiConsentVersion == 1 },
+        meaningLanguage = { archive.preferences.meaningLanguage },
+        respond = { instructions, input, schema -> api.respond(instructions, input, schema, purpose = HelperPurpose.ASSESSMENT) },
+        onUsage = { id, result ->
+            archive.sessions.firstOrNull { it.id == id }?.let(::clone)?.let { updated ->
+                addUsage(updated, result.usage); save(updated)
+                if (session?.id == id) session = clone(updated)
+            }
+        })
     private val languageDetector = LanguageDetector(application)
     private var languageCheckJob: Job? = null
     private var lastLanguageRedirect: String? = null
@@ -245,6 +260,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                 hasKey = loaded.second
                 storageReady = true
                 recoverFinalAssessments()
+                personal.start()
                 refreshHostedReadiness()
                 if (accountChangeBlocked) reconcileHostedSessions()
             } catch (_: CancellationException) { }
@@ -626,7 +642,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun saveKey(key: String, useAfterSave: Boolean = true) {
         if (isRunning) return
-        try { credentials.save(key); hasKey = credentials.hasKey; providerIssue = null; if (useAfterSave) selectConversationProvider(ConversationProvider.PERSONAL_KEY); recoverFinalAssessments(); notice = getApplication<Application>().getString(R.string.notice_key_saved) }
+        try { credentials.save(key); hasKey = credentials.hasKey; providerIssue = null; if (useAfterSave) selectConversationProvider(ConversationProvider.PERSONAL_KEY); recoverFinalAssessments(); personal.catchUp(); notice = getApplication<Application>().getString(R.string.notice_key_saved) }
         catch (e: Exception) { presentError(e, R.string.error_key_save_failed) }
     }
     fun deleteKey() {
@@ -647,7 +663,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         generation++; meanings.reset()
         if (languageChanged) resetConversation()
         archive = archive.copy(preferences = preferences.copy(interests = preferences.interests.take(500)))
-        persist(); scheduleTranslation(); recoverFinalAssessments(); refreshHostedReadiness()
+        persist(); scheduleTranslation(); recoverFinalAssessments(); personal.catchUp(); refreshHostedReadiness()
     }
     fun selectLanguage(id: String) {
         if (!isRunning && LanguageRegistry.get(id) != null) updatePreferences(archive.preferences.copy(learningLanguageID = id))
@@ -786,7 +802,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         session?.let {
             if (it.id in hostedSessionIDs) {
                 hostedBindings.ended(it.id); reconcileHostedSessions(); finishHostedAssessment(clone(it))
-            } else finalAssessments.submit(clone(it))
+            } else { finalAssessments.submit(clone(it)); personal.enqueue(it.id) }
         }
         scheduleTranslation(utteranceComplete = true)
         resetJob = viewModelScope.launch { delay(15000); if (state == "ended") resetConversation() }
@@ -1102,6 +1118,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         finalAssessmentTickets = finalAssessmentTickets.filterNot { it.sessionID == id }
         if (session?.id == id) resetConversation()
         archive = archive.copy(sessions = archive.sessions.filterNot { it.id == id }.toMutableList()); persist()
+        personal.forget(setOf(id))
     }
     fun hideWord(id: String) {
         archive = archive.copy(preferences = archive.preferences.copy(hiddenWords = (archive.preferences.hiddenWords + id).distinct())); persist()
@@ -1113,6 +1130,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         finalAssessments.cancel(sessionID); hostedFinalAssessmentJobs.remove(sessionID)?.cancel(); generation++; meanings.reset()
         passage.fragments.forEachIndexed { index, f -> record.correctFragment(f.id, if (index == 0) text.take(10000) else "") }
         save(record); if (session?.id == record.id) session = record
+        personal.catchUp()
     }
     fun deleteLearningData() {
         if (isRunning || !storageReady) return
@@ -1121,11 +1139,12 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         hostedFinalAssessmentJobs.values.toList().forEach { it.cancel() }; hostedFinalAssessmentJobs.clear(); resetConversation()
         finalAssessmentTickets = emptyList()
         archive = archive.copy(sessions = mutableListOf(), preferences = archive.preferences.copy(hiddenWords = emptyList())); persist()
+        personal.clear()
     }
     fun exportData(): String = ArchiveCodec.encode(archive)
     fun importData(data: String): Boolean {
         if (isRunning || !storageReady) return false
-        return try { archive = ArchiveCodec.merge(archive, prepareImportedArchive(data)); persist(); notice = getApplication<Application>().getString(R.string.notice_backup_imported); true }
+        return try { archive = ArchiveCodec.merge(archive, prepareImportedArchive(data)); persist(); personal.catchUp(); notice = getApplication<Application>().getString(R.string.notice_backup_imported); true }
         catch (_: Exception) { presentError(getApplication<Application>().getString(R.string.error_import_failed)); false }
     }
     override fun onCleared() { hostedBindings.disableHelpers(); transport.disconnect(); super.onCleared() }

@@ -1,0 +1,115 @@
+package chat.mural
+
+import android.content.Context
+import android.util.AtomicFile
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import chat.mural.core.*
+import chat.mural.network.APIResult
+import java.io.File
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+/** Private `personal.json`, separate from the shared learning archive. Excluded from backups like every app file. */
+class PersonalRepository(context: Context) {
+    private val file = AtomicFile(File(context.filesDir, "personal.json"))
+    fun load(): PersonalArchive =
+        if (!file.baseFile.exists()) PersonalArchive()
+        else PersonalArchiveCodec.decode(file.readFully().toString(Charsets.UTF_8))
+    fun save(archive: PersonalArchive) {
+        val stream = file.startWrite()
+        try { stream.write(PersonalArchiveCodec.encode(archive).toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
+        catch (e: Exception) { file.failWrite(stream); throw e }
+    }
+}
+
+/**
+ * Analyses finished conversations after they end. It never talks to the live conversation.
+ * Main-dispatcher confined; one analysis runs at a time.
+ */
+class PersonalLearning(
+    private val scope: CoroutineScope,
+    private val load: suspend () -> PersonalArchive,
+    private val store: suspend (PersonalArchive) -> Unit,
+    private val sessions: () -> List<SessionRecord>,
+    private val canCall: () -> Boolean,
+    private val meaningLanguage: () -> String,
+    private val respond: suspend (instructions: String, input: String, schema: JsonObject) -> APIResult,
+    private val onUsage: (sessionID: String, APIResult) -> Unit = { _, _ -> },
+) {
+    var archive by mutableStateOf(PersonalArchive()); private set
+    var analysing by mutableStateOf(false); private set
+    private var ready = false
+    private val writes = Mutex()
+    private val queue = ArrayDeque<String>()
+    private var worker: Job? = null
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun start() = scope.launch {
+        archive = MistakeLog.prune(load(), sessions())
+        ready = true
+        persist(); catchUp()
+    }
+
+    fun patterns(languageID: String) = MistakeLog.patterns(archive.mistakes, languageID)
+
+    /** Newest finished conversations first, bounded per launch to keep spending predictable. */
+    fun catchUp(limit: Int = 10) {
+        if (!ready) return
+        sessions().filter { MistakeLog.needsAnalysis(it, archive) }.sortedByDescending { it.startedAt }
+            .take(limit).forEach { enqueue(it.id) }
+    }
+
+    fun enqueue(sessionID: String) {
+        if (!ready || sessionID in queue) return
+        queue.addLast(sessionID)
+        if (worker?.isActive != true) worker = scope.launch { drain() }
+    }
+
+    fun forget(sessionIDs: Set<String>) {
+        queue.removeAll { it in sessionIDs }
+        archive = MistakeLog.forget(archive, sessionIDs); scope.launch { persist() }
+    }
+
+    fun clear() { queue.clear(); worker?.cancel(); archive = PersonalArchive(); scope.launch { persist() } }
+
+    private suspend fun drain() {
+        while (queue.isNotEmpty()) {
+            val id = queue.removeFirst()
+            if (!canCall()) { queue.clear(); break }
+            val session = sessions().firstOrNull { it.id == id } ?: continue
+            if (!MistakeLog.needsAnalysis(session, archive)) continue
+            analysing = true
+            try { analyse(session) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { archive = MistakeLog.recordFailure(archive, id); persist() }
+            finally { analysing = false }
+        }
+    }
+
+    private suspend fun analyse(session: SessionRecord) {
+        val language = LanguageRegistry.get(session.languageID) ?: return
+        val found = if (!MistakeLog.hasLearnerSpeech(session)) emptyList() else {
+            val known = patterns(session.languageID).map { it.pattern }
+            val result = respond(MistakeLog.instructions(language, meaningLanguage(), known), MistakeLog.input(session), MistakeLog.schema())
+            onUsage(session.id, result)
+            MistakeLog.validate(json.decodeFromString(MistakeLog.Response.serializer(), result.text).mistakes, session)
+        }
+        // The conversation may have been deleted or corrected while the request was running.
+        val current = sessions().firstOrNull { it.id == session.id } ?: return
+        if (MistakeLog.revision(current) != MistakeLog.revision(session)) return
+        archive = MistakeLog.record(archive, session, found); persist()
+    }
+
+    private suspend fun persist() {
+        if (!ready) return
+        val snapshot = archive
+        // A failed write is not fatal: everything here can be re-derived from the conversations.
+        try { writes.withLock { withContext(Dispatchers.IO) { store(snapshot) } } }
+        catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+    }
+}
