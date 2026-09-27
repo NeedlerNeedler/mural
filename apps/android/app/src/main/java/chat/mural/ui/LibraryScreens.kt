@@ -207,9 +207,9 @@ private fun CurrentTopicDialog(
 }
 
 @Composable
-fun WordsScreen(vm: MuralViewModel) {
+fun WordsScreen(vm: MuralViewModel, standalone: Boolean = true) {
     var showMistakes by rememberSaveable { mutableStateOf(false) }
-    if (showMistakes) { MistakesScreen(vm, onShowWords = { showMistakes = false }); return }
+    if (standalone && showMistakes) { MistakesScreen(vm, onShowWords = { showMistakes = false }); return }
     var search by rememberSaveable { mutableStateOf("") }
     var selected by remember { mutableStateOf<WordState?>(null) }
     val words = vm.learner.words.filter { search.isBlank() || it.lemma.contains(search, true) || it.meaning.contains(search, true) }
@@ -218,7 +218,7 @@ fun WordsScreen(vm: MuralViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(bottom = 120.dp),
     ) {
         item { PageHeading(stringResource(R.string.words_eyebrow, vm.language.name), stringResource(R.string.words_title), stringResource(R.string.words_subtitle), Modifier.padding(top = 20.dp)) }
-        item { WordsMistakesToggle(false) { showMistakes = it } }
+        if (standalone) item { WordsMistakesToggle(false) { showMistakes = it } }
         item {
             MuralSearchField(search, { search = it.take(80) }, stringResource(R.string.words_search_placeholder))
         }

@@ -316,4 +316,6 @@
     <string name="openrouter_use_model">Use this model</string>
     <string name="openrouter_note">When on, mistake analysis, your profile, lessons and answer checking use the model you pick here. Voice conversations, meanings and word lookups stay on OpenAI, because OpenRouter has no live voice. The key is encrypted on this phone and never included in backups.</string>
     <string name="openrouter_key_note">Paste a key from openrouter.ai. It stays encrypted on this phone and is only sent to OpenRouter.</string>
+    <string name="wide_transcript_empty">Your conversation will appear here, with meanings.</string>
+    <string name="wide_watch_for">Watch for</string>
 </resources>
