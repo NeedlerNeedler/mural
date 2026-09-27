@@ -227,4 +227,28 @@
     <string name="consent_decline_button">Not now</string>
     <string name="error_guest_secure_storage_unavailable">Mural couldn\'t restore your saved trial details. Your learning history is still available. Restart the app to try again.</string>
     <string name="error_sign_in_finishing_startup">Mural is still saving your conversation. Please try signing in again shortly.</string>
+    <string name="mistakes_tab_title">Mistakes</string>
+    <string name="mistakes_title">What to work on.</string>
+    <string name="mistakes_subtitle">Errors from your conversations, grouped by the rule behind them.</string>
+    <string name="mistakes_analysing">Reviewing your latest conversation…</string>
+    <string name="mistakes_empty_title">Nothing logged yet.</string>
+    <string name="mistakes_empty_subtitle">After each conversation, Mural looks back at what you said and notes clear errors here.</string>
+    <string name="mistakes_show_all">Show all examples</string>
+    <string name="mistakes_category_agreement">Gender and agreement</string>
+    <string name="mistakes_category_verb_form">Verb form</string>
+    <string name="mistakes_category_tense_mood">Tense and mood</string>
+    <string name="mistakes_category_ser_estar">Ser or estar</string>
+    <string name="mistakes_category_preposition">Prepositions</string>
+    <string name="mistakes_category_word_choice">Word choice</string>
+    <string name="mistakes_category_false_friend">False friend</string>
+    <string name="mistakes_category_word_order">Word order</string>
+    <string name="mistakes_category_other">Other</string>
+    <plurals name="mistakes_times">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
+    <plurals name="mistakes_conversations">
+        <item quantity="one">%1$d conversation</item>
+        <item quantity="other">%1$d conversations</item>
+    </plurals>
 </resources>
