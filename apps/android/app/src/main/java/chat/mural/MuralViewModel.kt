@@ -216,15 +216,43 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         return MeaningResult(result.text, result.usage.input, result.usage.output)
     }
     private val finalAssessments = FinalAssessmentQueue(viewModelScope) { snapshot, passage -> requestAssessment(snapshot, passage) }
+    // OpenRouter serves personal text work only; the key is Keystore-encrypted like the OpenAI key and never backed up.
+    private val openRouterCredentials = CredentialStore(application, "mural_openrouter_credentials", "chat.mural.openrouter.aes")
+    private val openRouterPrefs = application.getSharedPreferences("mural_openrouter", android.content.Context.MODE_PRIVATE)
+    var hasOpenRouterKey by mutableStateOf(false); private set
+    var useOpenRouter by mutableStateOf(openRouterPrefs.getBoolean("enabled", false)); private set
+    var openRouterModel by mutableStateOf(openRouterPrefs.getString("model", null)?.takeIf(OpenRouterClient::validModel) ?: OpenRouterClient.DEFAULT_MODEL); private set
+    private val openRouter = OpenRouterClient(openRouterCredentials) { openRouterModel }
+    private val openRouterReady get() = useOpenRouter && hasOpenRouterKey
+    private suspend fun personalText(instructions: String, input: String, schema: JsonObject): APIResult =
+        if (openRouterReady) openRouter.respond(instructions, input, schema)
+        else api.respond(instructions, input, schema, purpose = HelperPurpose.ASSESSMENT)
+    private fun canCallPersonal() = storageReady && archive.preferences.aiConsentVersion == 1 && (if (useOpenRouter) hasOpenRouterKey else hasKey)
+    fun enableOpenRouter(enabled: Boolean) {
+        useOpenRouter = enabled; openRouterPrefs.edit().putBoolean("enabled", enabled).apply(); personal.catchUp()
+    }
+    fun chooseOpenRouterModel(id: String) {
+        if (!OpenRouterClient.validModel(id)) return
+        openRouterModel = id; openRouterPrefs.edit().putString("model", id).apply()
+    }
+    fun saveOpenRouterKey(key: String) {
+        try { openRouterCredentials.save(key); hasOpenRouterKey = openRouterCredentials.hasKey; if (hasOpenRouterKey) enableOpenRouter(true)
+            notice = getApplication<Application>().getString(R.string.notice_key_saved) }
+        catch (e: Exception) { presentError(e, R.string.error_key_save_failed) }
+    }
+    fun deleteOpenRouterKey() {
+        try { openRouterCredentials.delete() } catch (e: Exception) { presentError(e, R.string.error_key_delete_failed) }
+        hasOpenRouterKey = openRouterCredentials.hasKey
+    }
     private val personalRepository = PersonalRepository(application)
     /** Mistakes and other personal learning, analysed after each conversation with the learner's own key. */
     val personal = PersonalLearning(viewModelScope,
         load = { withContext(Dispatchers.IO) { personalRepository.load() } },
         store = personalRepository::save,
         sessions = { archive.sessions.filterNot { it.id in hostedSessionIDs } },
-        canCall = { storageReady && hasKey && archive.preferences.aiConsentVersion == 1 },
+        canCall = ::canCallPersonal,
         meaningLanguage = { archive.preferences.meaningLanguage },
-        respond = { instructions, input, schema -> api.respond(instructions, input, schema, purpose = HelperPurpose.ASSESSMENT) },
+        respond = ::personalText,
         onUsage = { id, result ->
             archive.sessions.firstOrNull { it.id == id }?.let(::clone)?.let { updated ->
                 addUsage(updated, result.usage); save(updated)
@@ -235,12 +263,14 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     val practice = PracticeController(viewModelScope, personal,
         language = { language }, meaningLanguage = { archive.preferences.meaningLanguage },
         level = { learner.challenge }, knownWords = { learner.words.take(30).map { it.lemma } },
-        canCall = { storageReady && hasKey && archive.preferences.aiConsentVersion == 1 },
-        respond = { instructions, input, schema -> api.respond(instructions, input, schema, purpose = HelperPurpose.ASSESSMENT) },
+        canCall = ::canCallPersonal,
+        respond = ::personalText,
         describe = { e ->
             val app = getApplication<Application>()
             when {
-                !hasKey -> app.getString(R.string.error_missing_key)
+                e is OpenRouterClient.OpenRouterException -> e.message ?: app.getString(R.string.practice_error)
+                useOpenRouter && !hasOpenRouterKey -> OpenRouterClient.OpenRouterException.MissingKey.message!!
+                !useOpenRouter && !hasKey -> app.getString(R.string.error_missing_key)
                 archive.preferences.aiConsentVersion != 1 -> app.getString(R.string.error_accept_ai_consent)
                 else -> resolveMessage(e, R.string.practice_error)
             }
@@ -332,6 +362,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) { repository.load() to credentials.hasKey }
+                hasOpenRouterKey = withContext(Dispatchers.IO) { openRouterCredentials.hasKey }
                 archive = loaded.first.archive
                 val providers = providerStore.read(if (loaded.second) ConversationProvider.PERSONAL_KEY else ConversationProvider.HOSTED_MINUTES)
                 hostedSessionIDs = providers.hostedIDs

@@ -127,6 +127,7 @@ fun SettingsScreen(vm: MuralViewModel, onExport: () -> Unit, onImport: () -> Uni
         val title = when (page) {
             "interests" -> stringResource(R.string.settings_interests_label)
             "profile" -> stringResource(R.string.settings_profile_label)
+            "openrouter" -> stringResource(R.string.openrouter_title)
             "data" -> stringResource(R.string.settings_learning_data)
             "key" -> stringResource(R.string.settings_openai_key)
             "about" -> stringResource(R.string.settings_about)
@@ -221,6 +222,9 @@ fun SettingsScreen(vm: MuralViewModel, onExport: () -> Unit, onImport: () -> Uni
                                 SettingsRow(stringResource(R.string.settings_provider_issue), issueLabel(issue, context),
                                     chevron = true, modifier = Modifier.testTag("advanced-provider-issue"), onClick = { page = "key" })
                             }
+                            SettingsDivider()
+                            SettingsRow(stringResource(R.string.openrouter_title), openRouterSummary(vm), chevron = true,
+                                modifier = Modifier.testTag("advanced-openrouter"), onClick = { page = "openrouter" })
                         }
                     }
                     item {
@@ -252,6 +256,7 @@ fun SettingsScreen(vm: MuralViewModel, onExport: () -> Unit, onImport: () -> Uni
                             })
                     }
                 }
+                "openrouter" -> item { OpenRouterSettingsContent(vm) }
                 "profile" -> item {
                     val personal = vm.personal.archive
                     SettingsGroup(footer = stringResource(R.string.settings_profile_note)) {

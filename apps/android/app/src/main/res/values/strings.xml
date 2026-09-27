@@ -307,4 +307,13 @@
     <string name="widget_kind_lesson">Practise</string>
     <string name="widget_kind_free">Mural</string>
     <string name="topics_for_you">Suggested for you</string>
+    <string name="openrouter_title">OpenRouter</string>
+    <string name="openrouter_use">Use OpenRouter for text work</string>
+    <string name="openrouter_key">OpenRouter key</string>
+    <string name="openrouter_open_keys">Open OpenRouter keys</string>
+    <string name="openrouter_model">Model</string>
+    <string name="openrouter_custom_model">Other model ID (e.g. vendor/model)</string>
+    <string name="openrouter_use_model">Use this model</string>
+    <string name="openrouter_note">When on, mistake analysis, your profile, lessons and answer checking use the model you pick here. Voice conversations, meanings and word lookups stay on OpenAI, because OpenRouter has no live voice. The key is encrypted on this phone and never included in backups.</string>
+    <string name="openrouter_key_note">Paste a key from openrouter.ai. It stays encrypted on this phone and is only sent to OpenRouter.</string>
 </resources>
