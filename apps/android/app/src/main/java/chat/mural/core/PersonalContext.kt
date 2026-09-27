@@ -12,8 +12,8 @@ object PersonalContext {
         personal.lessons.lastOrNull { it.languageID == languageID && it.completedAt != null && nowSeconds() - it.completedAt < 3 * 86400 }
             ?.let { lines += "Recently practised in a lesson: ${it.title}. Give natural chances to use it." }
         // Errors the learner seems to have outgrown are left out.
-        val errors = MistakeLog.patterns(personal.mistakes, languageID)
-            .filter { MistakeLog.cleanConversations(it, sessions, personal) < MistakeLog.IMPROVING_AFTER }.take(3)
+        val clean = MistakeLog.cleanCounter(sessions, personal, languageID)
+        val errors = MistakeLog.patterns(personal.mistakes, languageID).filter { clean(it) < MistakeLog.IMPROVING_AFTER }.take(3)
         if (errors.isNotEmpty()) lines += "Errors they tend to make (if one comes up, correct it as you normally would): " +
             errors.joinToString("; ") { p -> p.examples.first().let { "${p.pattern} (\"${it.said}\" → \"${it.corrected}\")" } }
         if (lines.isEmpty()) return ""

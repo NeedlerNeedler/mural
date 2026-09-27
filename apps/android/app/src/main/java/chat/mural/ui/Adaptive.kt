@@ -71,3 +71,9 @@ fun LiveTranscriptPane(vm: MuralViewModel, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** A remember key compared by identity, so large immutable snapshots aren't deep-compared on every recomposition. */
+internal class Ref(private val value: Any?) {
+    override fun equals(other: Any?) = other is Ref && other.value === value
+    override fun hashCode() = System.identityHashCode(value)
+}
