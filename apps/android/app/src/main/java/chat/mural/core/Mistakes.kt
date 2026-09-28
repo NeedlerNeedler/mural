@@ -47,6 +47,10 @@ data class PersonalArchive(
     val levelCheckSessions: Map<String, Int> = emptyMap(),
     /** Conversation ID → level-check result. */
     val levelChecks: Map<String, LevelCheckResult> = emptyMap(),
+    /** Estimated spend in USD per day (yyyy-MM-dd) for text work not tied to a conversation, such as lessons. */
+    val textSpend: Map<String, Double> = emptyMap(),
+    /** Optional daily spending limit in USD; conversations wrap up before reaching it. */
+    val dailyLimitUSD: Double? = null,
 )
 
 @Serializable

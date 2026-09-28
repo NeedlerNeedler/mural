@@ -22,6 +22,8 @@ class PracticeController(
     private val sessions: () -> List<SessionRecord> = { emptyList() },
     /** The live call the lesson is being taught in, if any. */
     private val callSessionID: () -> String? = { null },
+    /** Known words whose recall is fading, to be woven into lessons. */
+    private val fadingWords: () -> List<String> = { emptyList() },
     private val respond: suspend (instructions: String, input: String, schema: JsonObject) -> APIResult,
     private val describe: (Throwable) -> String,
 ) {
@@ -62,7 +64,7 @@ class PracticeController(
                 val callSlips = previous?.callSessionID?.let { id -> personal.archive.mistakes.filter { it.sessionID == id } }.orEmpty()
                 val result = respond(Practice.lessonInstructions(module, meaningLanguage()),
                     Practice.lessonInput(Practice.focus(suggestion), personal.archive.profile, level(), (callSlips + mistakes).distinctBy { it.said to it.corrected },
-                        knownWords(), recent, previous?.weakPoints().orEmpty(), personal.archive.topics[suggestion.key]?.lastScore),
+                        knownWords(), recent, previous?.weakPoints().orEmpty(), personal.archive.topics[suggestion.key]?.lastScore, fadingWords()),
                     Practice.lessonSchema())
                 val generated = json.decodeFromString(Practice.Generated.serializer(), result.text)
                 lesson = Practice.lesson(generated, suggestion, module.id) ?: throw IllegalStateException("Unusable lesson")

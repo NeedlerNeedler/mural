@@ -191,6 +191,18 @@ fun SettingsScreen(vm: MuralViewModel, onExport: () -> Unit, onImport: () -> Uni
                             SettingsChoiceRow(stringResource(R.string.settings_conversation_limit), stringResource(R.string.settings_limit_minutes, prefs.sessionMinutes),
                                 prefs.sessionMinutes.toString(), limits.map { it.toString() to stringResource(R.string.settings_limit_minutes, it) },
                                 "settings-conversation-limit", !vm.isRunning) { vm.updatePreferences(prefs.copy(sessionMinutes = it.toInt())) }
+                            SettingsDivider()
+                            SettingsRow(stringResource(R.string.settings_spent_today), formatUSD(vm.spentToday()))
+                            SettingsDivider()
+                            SettingsRow(stringResource(R.string.settings_spent_month), formatUSD(vm.spentThisMonth()))
+                            SettingsDivider()
+                            val limit = vm.personal.archive.dailyLimitUSD
+                            val off = stringResource(R.string.settings_profile_off)
+                            SettingsChoiceRow(stringResource(R.string.settings_daily_limit), limit?.let(::formatUSD) ?: off, limit?.toString() ?: "off",
+                                listOf("off" to off) + chat.mural.core.Spending.DAILY_LIMITS.map { it.toString() to formatUSD(it) },
+                                "settings-daily-limit", !vm.isRunning) { vm.setDailyLimit(it.toDoubleOrNull()) }
+                            Text(stringResource(R.string.settings_spending_note), style = MaterialTheme.typography.bodySmall,
+                                color = MuralColors.Secondary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                         }
                     }
                     item {

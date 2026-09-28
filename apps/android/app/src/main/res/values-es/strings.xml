@@ -346,4 +346,9 @@
     <string name="practice_unit_best">Mejor %1$d%%</string>
     <string name="practice_skip_with_check">¿Ya lo sabes? Haz la prueba de nivel</string>
     <string name="practice_path_complete">Has terminado el camino. ¡Enhorabuena!</string>
+    <string name="error_daily_limit_reached">Has alcanzado el límite diario de %1$s. Puedes cambiarlo en Ajustes.</string>
+    <string name="settings_spent_today">Gastado hoy (estimación)</string>
+    <string name="settings_spent_month">Este mes (estimación)</string>
+    <string name="settings_daily_limit">Límite de gasto diario</string>
+    <string name="settings_spending_note">Estimación según el uso registrado: voz a 0,05 $ por minuto más un poco de texto. Con un límite, las conversaciones se cierran antes de alcanzarlo. Consulta el importe exacto en tu cuenta de OpenAI.</string>
 </resources>

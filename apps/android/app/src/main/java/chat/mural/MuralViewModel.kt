@@ -314,7 +314,12 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         level = { if (LearningPath.levels(language.id).isEmpty()) learner.challenge else LearningPath.currentLevel(personal.archive, language.id) }, knownWords = { learner.words.take(30).map { it.lemma } },
         canCall = ::canCallPersonal, sessions = { archive.sessions },
         callSessionID = { session?.id?.takeIf { lessonCall && state == "active" } },
-        respond = ::personalText,
+        fadingWords = { learner.words.filter { it.bars >= 1 && it.dueAt < nowSeconds() }.sortedBy { it.dueAt }.take(8).map { it.lemma } },
+        respond = { instructions, input, schema ->
+            personalText(instructions, input, schema).also { r ->
+                if (!openRouterReady) personal.edit { Spending.recordText(it, java.time.LocalDate.now(), r.usage.input, r.usage.output) }
+            }
+        },
         describe = { e ->
             val app = getApplication<Application>()
             when {
@@ -919,6 +924,10 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun start() {
         if (isRunning || !cloudReady()) return
+        voiceBudgetMinutes = voiceMinutesLeftToday()
+        if (voiceBudgetMinutes?.let { it < 1 } == true) {
+            presentError(getApplication<Application>().getString(R.string.error_daily_limit_reached, Spending.format(personal.archive.dailyLimitUSD ?: 0.0))); return
+        }
         val choice = conversationProvider
         if (choice == ConversationProvider.HOSTED_MINUTES && accountChangeBlocked) {
             presentError(getApplication<Application>().getString(R.string.hosted_checking_previous))
@@ -1082,7 +1091,9 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         val base = TeachingPolicy.voice(language, learner, selectedTheme, archive.preferences.interests, archive.preferences.meaningLanguage)
         val personalLines = PersonalContext.voice(personal.archive, archive.sessions, language.id)
         val teacher = practice.lesson?.takeIf { lessonCall }?.let { LessonTeacher.session(it, language) }.orEmpty()
-        return listOf(base, personalLines, teacher).filter { it.isNotEmpty() }.joinToString("\n")
+        val pacing = if (LearningPath.levels(language.id).isEmpty()) "" else
+            LevelPacing.instruction(LevelPacing.level(LearningPath.currentLevel(personal.archive, language.id), learner.challenge))
+        return listOf(base, pacing, personalLines, teacher).filter { it.isNotEmpty() }.joinToString("\n")
     }
     /** Set by the home-screen widget; the UI consumes it once history has loaded. */
     var quickStartRequested by mutableStateOf(false); private set
@@ -1090,6 +1101,12 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     fun consumeQuickStart() { quickStartRequested = false }
     var wrappingUp by mutableStateOf(false); private set
     private var lastSpeechAt = 0.0
+    /** Voice minutes the daily spending limit allows for the current conversation; null without a limit. */
+    private var voiceBudgetMinutes: Int? = null
+    private fun voiceMinutesLeftToday(): Int? = Spending.minutesLeft(personal.archive.dailyLimitUSD, spentToday())
+    fun spentToday() = Spending.day(archive.sessions, personal.archive, java.time.LocalDate.now())
+    fun spentThisMonth() = Spending.month(archive.sessions, personal.archive, java.time.LocalDate.now())
+    fun setDailyLimit(limit: Double?) = personal.edit { it.copy(dailyLimitUSD = limit?.takeIf { l -> l > 0 }) }
     private var lessonEndRequestedAt: Double? = null
     private val LESSON_GOODBYE_SECONDS = 30.0
     private fun startDurationChecks() {
@@ -1108,7 +1125,9 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                     continue  // The lesson ending owns the call now; no wrap-up or time-limit ending on top.
                 }
                 val elapsed = nowSeconds() - current.startedAt
-                val minutes = if (current.id == levelCheckSessionID) minOf(archive.preferences.sessionMinutes, LearningPath.CHECK_MINUTES) else archive.preferences.sessionMinutes
+                val chosen = if (current.id == levelCheckSessionID) minOf(archive.preferences.sessionMinutes, LearningPath.CHECK_MINUTES) else archive.preferences.sessionMinutes
+                // A daily spending limit shortens the conversation so the wrap-up still happens before it is reached.
+                val minutes = voiceBudgetMinutes?.takeIf { voiceSession }?.let { minOf(chosen, it.coerceAtLeast(1)) } ?: chosen
                 val limit = minutes * 60.0
                 if (voiceSession && !wrappingUp && elapsed > limit - PersonalContext.wrapUpLeadSeconds(minutes)) {
                     // Wrap-up has begun even if this one update fails to send; the grace period still applies.

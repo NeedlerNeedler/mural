@@ -77,3 +77,5 @@ internal class Ref(private val value: Any?) {
     override fun equals(other: Any?) = other is Ref && other.value === value
     override fun hashCode() = System.identityHashCode(value)
 }
+
+internal fun formatUSD(amount: Double): String = chat.mural.core.Spending.format(amount)

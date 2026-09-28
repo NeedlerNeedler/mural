@@ -127,8 +127,9 @@ Personalise: use the learner's interests, people and plans, their own words from
 """.trimIndent()
 
     fun lessonInput(focus: String, profile: String, level: Int, mistakes: List<Mistake>, words: List<String>, recent: List<TopicProgress>,
-        lastTime: List<String> = emptyList(), lastScore: Double? = null): String = buildString {
+        lastTime: List<String> = emptyList(), lastScore: Double? = null, recycle: List<String> = emptyList()): String = buildString {
         appendLine("FOCUS: $focus")
+        if (recycle.isNotEmpty()) appendLine("WORDS TO RECYCLE (they are starting to forget these; use several naturally in the exercises): " + recycle.take(8).joinToString(", "))
         when {
             lastScore == null -> Unit
             lastScore >= .9 -> appendLine("DIFFICULTY: they scored ${(lastScore * 100).toInt()}% last time. Make this lesson clearly more challenging: longer sentences, fewer hints, more speaking.")
