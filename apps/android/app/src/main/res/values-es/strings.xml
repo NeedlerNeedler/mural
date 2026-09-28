@@ -329,4 +329,20 @@
     <string name="settings_fade_meanings">Reducir el inglés según aprendo</string>
     <string name="words_known">Me la sé ✓</string>
     <string name="words_mark_known">Me la sé</string>
+    <string name="practice_custom_title">Crea tu propia lección</string>
+    <string name="practice_custom_hint">p. ej. pedir tapas en un bar, hablar de mi trabajo</string>
+    <string name="practice_custom_make">Crear esta lección</string>
+    <string name="practice_preparing">Preparando…</string>
+    <string name="practice_path_title">Tu camino</string>
+    <string name="practice_level_label">Nivel %1$d de %2$d</string>
+    <string name="practice_units_done">%1$d de %2$d unidades hechas</string>
+    <string name="practice_check_not_yet">Última prueba de nivel: todavía no. %1$s</string>
+    <string name="practice_continue_unit">Continuar: %1$s</string>
+    <string name="practice_take_check">Hacer la prueba de nivel (%1$d min)</string>
+    <string name="practice_level_passed">Superado</string>
+    <string name="practice_level_current">Actual</string>
+    <string name="practice_level_later">Más adelante</string>
+    <string name="practice_level_row">Nivel %1$d · %2$s</string>
+    <string name="practice_unit_best">Mejor %1$d%%</string>
+    <string name="practice_skip_with_check">¿Ya lo sabes? Haz la prueba de nivel</string>
 </resources>

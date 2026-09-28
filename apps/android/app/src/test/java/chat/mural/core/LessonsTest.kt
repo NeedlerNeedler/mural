@@ -62,7 +62,7 @@ class LessonsTest {
         var personal = PersonalArchive(mistakes = listOf(mistake))
         var s = Practice.suggestions(personal, "es", level = 0, now = now)
         assertEquals(listOf(PracticeSuggestion.Reason.mistakes, PracticeSuggestion.Reason.next), s.map { it.reason })
-        assertEquals("present-regular", s.last().key)
+        assertEquals("greetings", s.last().key)
 
         val weak = TopicProgress("ser-estar", "Ser or estar", "es", now - 2 * 86400, .4, 1.0, 1)
         personal = personal.copy(topics = mapOf(weak.key to weak))

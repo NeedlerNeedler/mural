@@ -291,7 +291,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     /** Practice lessons built from the learner's mistakes, level and profile. */
     val practice = PracticeController(viewModelScope, personal,
         language = { language }, meaningLanguage = { archive.preferences.meaningLanguage },
-        level = { learner.challenge }, knownWords = { learner.words.take(30).map { it.lemma } },
+        level = { if (LearningPath.levels(language.id).isEmpty()) learner.challenge else LearningPath.currentLevel(personal.archive, language.id) }, knownWords = { learner.words.take(30).map { it.lemma } },
         canCall = ::canCallPersonal, sessions = { archive.sessions },
         callSessionID = { session?.id?.takeIf { lessonCall && state == "active" } },
         respond = ::personalText,
@@ -318,6 +318,24 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         val lesson = practice.lesson ?: return
         if (isRunning) return
         chooseTheme(Practice.talkingTheme(lesson)); lessonCallRequestedAt = nowSeconds(); lessonCallRequested = true
+    }
+    /** Starts a level-check conversation on Talk; its analysis decides whether the level is passed. */
+    fun startLevelCheck(level: Int) {
+        if (isRunning) return
+        val path = LearningPath.levels(language.id).getOrNull(level - 1) ?: return
+        closeLesson(); chooseTheme(LearningPath.checkTheme(path)); levelCheckRequested = level to nowSeconds(); requestQuickStart()
+    }
+    private var levelCheckRequested: Pair<Int, Double>? = null
+    /** The conversation currently being used as a level check, if any. */
+    private var levelCheckSessionID: String? = null
+    private fun claimPendingLevelCheck() {
+        val requested = levelCheckRequested; levelCheckRequested = null
+        val id = session?.id
+        levelCheckSessionID = null
+        if (requested != null && id != null && nowSeconds() - requested.second < 120 && selectedTheme?.id == "level-check-${requested.first}") {
+            levelCheckSessionID = id
+            personal.edit { it.copy(levelCheckSessions = it.levelCheckSessions + (id to requested.first)) }
+        }
     }
     /** A lesson call only counts if the voice session starts soon after it was requested. */
     private var lessonCallRequestedAt: Double? = null
@@ -895,7 +913,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         newSession(true); state = "connecting"
         val id = session!!.id
         val module = language
-        claimPendingLessonCall()
+        claimPendingLessonCall(); claimPendingLevelCheck()
         val instructions = conversationInstructions()
         val history = ConversationHistory.messages(session)
         if (choice == ConversationProvider.HOSTED_MINUTES) accountChangeBlocked = true
@@ -1070,8 +1088,9 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                     continue  // The lesson ending owns the call now; no wrap-up or time-limit ending on top.
                 }
                 val elapsed = nowSeconds() - current.startedAt
-                val limit = archive.preferences.sessionMinutes * 60.0
-                if (voiceSession && !wrappingUp && elapsed > limit - PersonalContext.wrapUpLeadSeconds(archive.preferences.sessionMinutes)) {
+                val minutes = if (current.id == levelCheckSessionID) minOf(archive.preferences.sessionMinutes, LearningPath.CHECK_MINUTES) else archive.preferences.sessionMinutes
+                val limit = minutes * 60.0
+                if (voiceSession && !wrappingUp && elapsed > limit - PersonalContext.wrapUpLeadSeconds(minutes)) {
                     // Wrap-up has begun even if this one update fails to send; the grace period still applies.
                     wrappingUp = true; command("instructions", PersonalContext.wrapUp(language, personal.archive))
                 }

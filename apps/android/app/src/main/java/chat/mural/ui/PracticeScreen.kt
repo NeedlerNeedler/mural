@@ -60,39 +60,111 @@ fun PracticeScreen(vm: MuralViewModel) {
 @Composable
 private fun PracticeHome(vm: MuralViewModel) {
     val practice = vm.practice
-    val suggestions = remember(Ref(vm.personal.archive), Ref(vm.archive.sessions), vm.language.id) { practice.suggestions() }
-    val topics = Curriculum.topics(vm.language.id)
-    val progress = vm.personal.archive.topics
+    val personal = vm.personal.archive
+    val languageID = vm.language.id
+    val suggestions = remember(Ref(personal), Ref(vm.archive.sessions), languageID) { practice.suggestions() }
+        .filter { it.reason != PracticeSuggestion.Reason.next }
+    val levels = LearningPath.levels(languageID)
+    val current = LearningPath.currentLevel(personal, languageID)
+    var openLevel by rememberSaveable { mutableStateOf<Int?>(null) }
+    var custom by rememberSaveable { mutableStateOf("") }
+    fun unitSuggestion(t: GrammarTopic) = PracticeSuggestion(t.key, t.title, PracticeSuggestion.Reason.next, LessonSource.chosen, topic = t)
     LazyColumn(Modifier.fillMaxSize().testTag("practice-screen").padding(horizontal = 22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 120.dp)) {
         item { PageHeading(stringResource(R.string.words_eyebrow, vm.language.name), stringResource(R.string.practice_title), stringResource(R.string.practice_subtitle), Modifier.padding(top = 20.dp)) }
         practice.error?.let { item { Text(it, color = MuralColors.Red, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { practice.dismissError() }) } }
+        levels.getOrNull(current - 1)?.let { level -> item { PathCard(vm, level, ::unitSuggestion) } }
         if (suggestions.isNotEmpty()) {
             item { SectionLabel(stringResource(R.string.practice_for_you)) }
             items(suggestions, key = { "s-" + it.key }) { s ->
-                PracticeCard(s.title, stringResource(when (s.reason) {
-                    PracticeSuggestion.Reason.due -> R.string.practice_reason_due
-                    PracticeSuggestion.Reason.mistakes -> R.string.practice_reason_mistakes
-                    PracticeSuggestion.Reason.next -> R.string.practice_reason_next
-                }), if (s.reason == PracticeSuggestion.Reason.next) MuralColors.Lilac else MuralColors.Butter,
-                    loading = practice.preparing == s.key, enabled = practice.preparing == null) { practice.start(s) }
+                PracticeCard(s.title, stringResource(if (s.reason == PracticeSuggestion.Reason.due) R.string.practice_reason_due else R.string.practice_reason_mistakes),
+                    MuralColors.Butter, loading = practice.preparing == s.key, enabled = practice.preparing == null) { practice.start(s) }
             }
         }
-        if (topics.isNotEmpty()) {
-            item { SectionLabel(stringResource(R.string.practice_all_topics)) }
-            items(topics, key = { "t-" + it.key }) { t ->
-                val p = progress[t.key]
-                val status = when {
-                    p == null -> t.description
-                    p.dueAt <= nowSeconds() -> stringResource(R.string.practice_topic_due, (p.lastScore * 100).toInt())
-                    else -> stringResource(R.string.practice_topic_done, (p.lastScore * 100).toInt(), formatDate(p.dueAt))
+        item { SectionLabel(stringResource(R.string.practice_custom_title)) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MuralTextField(custom, { custom = it.take(120) }, Modifier.fillMaxWidth().testTag("practice-custom-input"),
+                    label = { Text(stringResource(R.string.practice_custom_hint)) }, singleLine = true)
+                PrimaryButton(stringResource(if (practice.preparing?.startsWith("custom:") == true) R.string.practice_preparing else R.string.practice_custom_make),
+                    Modifier.testTag("practice-custom-make"), enabled = custom.isNotBlank() && practice.preparing == null) {
+                    practice.start(Practice.customSuggestion(custom)); custom = ""
                 }
-                PracticeCard(t.title, status, MuralColors.Surface, loading = practice.preparing == t.key, enabled = practice.preparing == null) {
-                    practice.start(PracticeSuggestion(t.key, t.title, PracticeSuggestion.Reason.next, LessonSource.chosen, topic = t))
-                }
+            }
+        }
+        val mine = personal.topics.values.filter { it.key.startsWith("custom:") && it.languageID == languageID }.sortedByDescending { it.lastPracticed }.take(10)
+        items(mine, key = { "c-" + it.key }) { t ->
+            PracticeCard(t.title, stringResource(R.string.practice_topic_done, (t.lastScore * 100).toInt(), formatDate(t.dueAt)), MuralColors.Surface,
+                loading = practice.preparing == t.key, enabled = practice.preparing == null) { practice.start(Practice.customSuggestion(t.title)) }
+        }
+        if (levels.isNotEmpty()) {
+            item { SectionLabel(stringResource(R.string.practice_path_title)) }
+            items(levels, key = { "l-" + it.number }) { level ->
+                LevelRow(vm, level, current, open = (openLevel ?: current) == level.number,
+                    onToggle = { openLevel = if ((openLevel ?: current) == level.number) 0 else level.number }, unitSuggestion = ::unitSuggestion)
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** The current level: progress, and either the next unit or the level check. */
+@Composable
+private fun PathCard(vm: MuralViewModel, level: PathLevel, unitSuggestion: (GrammarTopic) -> PracticeSuggestion) {
+    val personal = vm.personal.archive
+    val done = level.units.count { LearningPath.unitDone(personal, it.key) }
+    val next = LearningPath.nextUnit(personal, vm.language.id)
+    val lastCheck = personal.levelChecks.values.filter { it.level == level.number && it.languageID == vm.language.id }.maxByOrNull { it.at }
+    Surface(Modifier.fillMaxWidth().testTag("path-card"), shape = RoundedCornerShape(26.dp), color = MuralColors.Lilac) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.practice_level_label, level.number, LearningPath.LEVELS), style = MaterialTheme.typography.labelMedium, color = MuralColors.Secondary)
+            Text(level.title, style = MaterialTheme.typography.headlineSmall)
+            Text(level.goal, color = MuralColors.Secondary)
+            androidx.compose.material3.LinearProgressIndicator(progress = { done.toFloat() / level.units.size }, modifier = Modifier.fillMaxWidth(),
+                color = MuralColors.Orange, trackColor = MuralColors.Surface)
+            Text(stringResource(R.string.practice_units_done, done, level.units.size), style = MaterialTheme.typography.bodySmall, color = MuralColors.Secondary)
+            if (lastCheck != null && !lastCheck.passed && lastCheck.feedback.isNotBlank())
+                Text(stringResource(R.string.practice_check_not_yet, lastCheck.feedback), style = MaterialTheme.typography.bodySmall)
+            if (next != null) PrimaryButton(stringResource(R.string.practice_continue_unit, next.title), Modifier.testTag("path-continue"),
+                enabled = vm.practice.preparing == null) { vm.practice.start(unitSuggestion(next)) }
+            else PrimaryButton(stringResource(R.string.practice_take_check, LearningPath.CHECK_MINUTES), Modifier.testTag("path-check"),
+                enabled = !vm.isRunning) { vm.startLevelCheck(level.number) }
+            if (vm.practice.preparing == next?.key && next != null) CircularProgressIndicator(Modifier.size(20.dp).align(Alignment.CenterHorizontally), strokeWidth = 2.dp, color = MuralColors.Orange)
+        }
+    }
+}
+
+@Composable
+private fun LevelRow(vm: MuralViewModel, level: PathLevel, current: Int, open: Boolean, onToggle: () -> Unit, unitSuggestion: (GrammarTopic) -> PracticeSuggestion) {
+    val personal = vm.personal.archive
+    val passed = level.number <= LearningPath.passedLevel(personal, vm.language.id)
+    val status = stringResource(when { passed -> R.string.practice_level_passed; level.number == current -> R.string.practice_level_current; else -> R.string.practice_level_later })
+    Surface(Modifier.fillMaxWidth().clickable(onClick = onToggle).testTag("path-level"), shape = RoundedCornerShape(20.dp),
+        color = if (passed) MuralColors.Sage else MuralColors.Surface) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.practice_level_row, level.number, level.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(status, style = MaterialTheme.typography.labelSmall, color = MuralColors.Secondary)
+            }
+            if (open) {
+                level.units.forEach { unit ->
+                    val p = personal.topics[unit.key]
+                    Row(Modifier.fillMaxWidth().clickable(enabled = vm.practice.preparing == null) { vm.practice.start(unitSuggestion(unit)) }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(if (LearningPath.unitDone(personal, unit.key)) "✓" else "·", fontWeight = FontWeight.Bold, color = MuralColors.Orange)
+                        Column(Modifier.weight(1f)) {
+                            Text(unit.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(p?.let { stringResource(R.string.practice_unit_best, (it.bestScore * 100).toInt()) } ?: unit.description,
+                                style = MaterialTheme.typography.bodySmall, color = MuralColors.Secondary)
+                        }
+                        if (vm.practice.preparing == unit.key) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MuralColors.Orange)
+                    }
+                }
+                if (!passed && level.number > current) MuralTextButton(onClick = { vm.startLevelCheck(level.number) }, enabled = !vm.isRunning) {
+                    Text(stringResource(R.string.practice_skip_with_check))
+                }
+            }
+        }
     }
 }
 

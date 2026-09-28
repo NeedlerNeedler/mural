@@ -43,6 +43,10 @@ data class PersonalArchive(
     val fadeMeanings: Boolean = true,
     /** Learner's own marks: normalised word → known (true) or still learning (false). */
     val knownOverrides: Map<String, Boolean> = emptyMap(),
+    /** Conversation ID → path level it checked; results arrive with that conversation's analysis. */
+    val levelCheckSessions: Map<String, Int> = emptyMap(),
+    /** Conversation ID → level-check result. */
+    val levelChecks: Map<String, LevelCheckResult> = emptyMap(),
 )
 
 @Serializable
@@ -107,7 +111,11 @@ object MistakeLog {
     }
 
     fun record(personal: PersonalArchive, session: SessionRecord, mistakes: List<Mistake>,
-        summary: String = "", profile: String = "", next: NextTopic? = null) = compact(personal.copy(
+        summary: String = "", profile: String = "", next: NextTopic? = null, levelCheck: Pair<Boolean, String>? = null) = compact(personal.copy(
+        levelChecks = personal.levelCheckSessions[session.id]?.takeIf { levelCheck != null }?.let { level ->
+            personal.levelChecks + (session.id to LevelCheckResult(level, levelCheck!!.first, levelCheck.second.trim().take(400),
+                session.endedAt ?: session.startedAt, session.languageID))
+        } ?: personal.levelChecks,
         nextTopic = next?.takeIf { n -> personal.nextTopic.let { it == null || it.createdAt <= n.createdAt } } ?: personal.nextTopic,
         mistakes = personal.mistakes.filterNot { it.sessionID == session.id } + mistakes,
         analysed = personal.analysed + (session.id to revision(session)),
@@ -123,12 +131,14 @@ object MistakeLog {
         mistakes = personal.mistakes.filterNot { it.sessionID in sessionIDs },
         analysed = personal.analysed - sessionIDs, failures = personal.failures - sessionIDs,
         summaries = personal.summaries - sessionIDs,
+        levelCheckSessions = personal.levelCheckSessions - sessionIDs, levelChecks = personal.levelChecks - sessionIDs,
     )
 
     /** Drops records for conversations that no longer exist. */
     fun prune(personal: PersonalArchive, sessions: List<SessionRecord>): PersonalArchive {
         val ids = sessions.map { it.id }.toSet()
-        val gone = (personal.mistakes.map { it.sessionID } + personal.analysed.keys + personal.failures.keys + personal.summaries.keys).filterNot { it in ids }.toSet()
+        val gone = (personal.mistakes.map { it.sessionID } + personal.analysed.keys + personal.failures.keys + personal.summaries.keys +
+            personal.levelCheckSessions.keys + personal.levelChecks.keys).filterNot { it in ids }.toSet()
         return if (gone.isEmpty()) personal else forget(personal, gone)
     }
 
@@ -180,7 +190,8 @@ object MistakeLog {
     @Serializable data class Proposal(val passageID: String, val category: MistakeCategory, val pattern: String,
         val said: String, val corrected: String, val explanation: String)
     @Serializable data class Response(val mistakes: List<Proposal>, val summary: String = "", val profile: String = "",
-        val nextTopicTitle: String = "", val nextTopicSituation: String = "") {
+        val nextTopicTitle: String = "", val nextTopicSituation: String = "",
+        val levelCheckPassed: Boolean = false, val levelCheckFeedback: String = "") {
         /** Dated by the conversation, so re-analysing old conversations never replaces a newer idea. */
         fun nextTopic(session: SessionRecord): NextTopic? {
             val title = nextTopicTitle.trim().take(60); val situation = nextTopicSituation.trim().take(400)
@@ -200,6 +211,7 @@ Report at most ${MAX_PER_SESSION}, most important first. An empty list is common
 summary: one short English sentence on what was discussed and how the learner managed, for picking up next time.
 profile: rewrite PREVIOUS PROFILE in English, adding durable things learned in this conversation: who the learner is, goals, interests, people and plans they mentioned, topics they return to, and a brief note on their current ${language.name} level and confidence. Keep earlier facts unless the conversation contradicts them. Plain sentences, at most ${MAX_PROFILE} characters. Leave out passwords, contact details and addresses.
 nextTopicTitle and nextTopicSituation: an idea for the next conversation that this learner would enjoy and that helps them improve, such as following up something they mentioned or a real situation that calls for grammar they struggled with. The title is short and inviting, in English (at most 6 words). The situation is one or two English sentences telling the conversation partner how to set it up.
+levelCheckPassed and levelCheckFeedback: only for a LEVEL CHECK conversation (see its context); otherwise false and empty.
 """.trimIndent()
     }
 
@@ -216,7 +228,8 @@ nextTopicTitle and nextTopicSituation: an idea for the next conversation that th
             put("type", "object"); put("properties", JsonObject(fields))
             put("required", JsonArray(fields.keys.map(::JsonPrimitive))); put("additionalProperties", false)
         }
-        return obj(mapOf("summary" to string(), "profile" to string(), "nextTopicTitle" to string(), "nextTopicSituation" to string(), "mistakes" to buildJsonObject {
+        return obj(mapOf("summary" to string(), "profile" to string(), "nextTopicTitle" to string(), "nextTopicSituation" to string(),
+            "levelCheckPassed" to buildJsonObject { put("type", "boolean") }, "levelCheckFeedback" to string(), "mistakes" to buildJsonObject {
             put("type", "array"); put("maxItems", MAX_PER_SESSION)
             put("items", obj(mapOf(
                 "passageID" to string(),

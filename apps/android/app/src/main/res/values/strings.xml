@@ -329,4 +329,20 @@
     <string name="settings_fade_meanings">Fade English as I learn</string>
     <string name="words_known">I know this ✓</string>
     <string name="words_mark_known">I know this</string>
+    <string name="practice_custom_title">Make your own lesson</string>
+    <string name="practice_custom_hint">e.g. ordering at a tapas bar, talking about my job</string>
+    <string name="practice_custom_make">Make this lesson</string>
+    <string name="practice_preparing">Preparing…</string>
+    <string name="practice_path_title">Your path</string>
+    <string name="practice_level_label">Level %1$d of %2$d</string>
+    <string name="practice_units_done">%1$d of %2$d units done</string>
+    <string name="practice_check_not_yet">Last level check: not yet. %1$s</string>
+    <string name="practice_continue_unit">Continue: %1$s</string>
+    <string name="practice_take_check">Take the level check (%1$d min)</string>
+    <string name="practice_level_passed">Passed</string>
+    <string name="practice_level_current">Current</string>
+    <string name="practice_level_later">Later</string>
+    <string name="practice_level_row">Level %1$d · %2$s</string>
+    <string name="practice_unit_best">Best %1$d%%</string>
+    <string name="practice_skip_with_check">Already know this? Take the level check</string>
 </resources>

@@ -19,7 +19,7 @@ class DailySuggestionTest {
         assertEquals(DailySuggestion(DailySuggestion.Kind.talk, "Your trip to Madrid"), Daily.suggestion(personal, emptyList(), "es", 0, now, utc))
         val afterTalk = Daily.suggestion(personal, listOf(talked(now - 3600)), "es", 0, now, utc)
         assertEquals(DailySuggestion.Kind.lesson, afterTalk.kind)
-        assertEquals("present-regular", afterTalk.key)
+        assertEquals("greetings", afterTalk.key)
         val both = Daily.suggestion(personal.copy(lessons = listOf(lessonToday())), listOf(talked(now - 3600)), "es", 0, now, utc)
         assertEquals(DailySuggestion.Kind.talk, both.kind)
     }

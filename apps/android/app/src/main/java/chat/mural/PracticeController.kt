@@ -62,7 +62,7 @@ class PracticeController(
                 val callSlips = previous?.callSessionID?.let { id -> personal.archive.mistakes.filter { it.sessionID == id } }.orEmpty()
                 val result = respond(Practice.lessonInstructions(module, meaningLanguage()),
                     Practice.lessonInput(Practice.focus(suggestion), personal.archive.profile, level(), (callSlips + mistakes).distinctBy { it.said to it.corrected },
-                        knownWords(), recent, previous?.weakPoints().orEmpty()),
+                        knownWords(), recent, previous?.weakPoints().orEmpty(), personal.archive.topics[suggestion.key]?.lastScore),
                     Practice.lessonSchema())
                 val generated = json.decodeFromString(Practice.Generated.serializer(), result.text)
                 lesson = Practice.lesson(generated, suggestion, module.id) ?: throw IllegalStateException("Unusable lesson")

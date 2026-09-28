@@ -34,7 +34,9 @@ data class Lesson(
 
 @Serializable
 data class TopicProgress(val key: String, val title: String, val languageID: String, val lastPracticed: Double,
-    val lastScore: Double, val intervalDays: Double, val lessons: Int, val streak: Int = 0, val lapses: Int = 0) {
+    val lastScore: Double, val intervalDays: Double, val lessons: Int, val streak: Int = 0, val lapses: Int = 0, val best: Double = 0.0) {
+    /** Best lesson score so far; a unit on the path counts as done once this reaches [LearningPath.UNIT_PASS]. */
+    val bestScore get() = maxOf(best, lastScore)
     val dueAt get() = lastPracticed + intervalDays * 86400
 }
 
@@ -48,27 +50,7 @@ data class PracticeSuggestion(val key: String, val title: String, val reason: Re
 }
 
 object Curriculum {
-    private val spanish = listOf(
-        GrammarTopic("present-regular", "Present tense: regular verbs", "-ar, -er and -ir verbs in the present", 0),
-        GrammarTopic("gender-agreement", "Gender and agreement", "el/la, adjective endings, tricky nouns like el problema", 0),
-        GrammarTopic("ser-estar", "Ser or estar", "identity and traits versus states, location and feelings", 1),
-        GrammarTopic("present-irregular", "Present tense: irregular verbs", "tener, ir, hacer, stem changes like quiero and puedo", 1),
-        GrammarTopic("gustar", "Gustar and similar verbs", "me gusta, te encanta, le interesa", 1),
-        GrammarTopic("reflexive", "Reflexive verbs", "levantarse, llamarse, daily routines", 1),
-        GrammarTopic("near-future", "Near future with ir a", "voy a + infinitive for plans", 1),
-        GrammarTopic("preterite", "Preterite (past)", "finished past actions: hablé, comí, fui", 2),
-        GrammarTopic("imperfect", "Imperfect (past)", "past habits and descriptions: hablaba, era", 2),
-        GrammarTopic("preterite-imperfect", "Preterite or imperfect", "choosing between the two past tenses in a story", 3),
-        GrammarTopic("present-perfect", "Present perfect", "he comido, ya he estado, as used in Spain", 2),
-        GrammarTopic("por-para", "Por or para", "cause, exchange and route versus purpose, deadline and destination", 2),
-        GrammarTopic("object-pronouns", "Object pronouns", "lo, la, le, se lo and where they go", 3),
-        GrammarTopic("future-conditional", "Future and conditional", "hablaré, hablaría, polite requests", 3),
-        GrammarTopic("commands", "Commands", "tú, usted and vosotros imperatives, positive and negative", 3),
-        GrammarTopic("present-subjunctive", "Present subjunctive", "wishes, doubt and emotion: quiero que vengas", 4),
-        GrammarTopic("imperfect-subjunctive", "Imperfect subjunctive", "si tuviera, quería que fueras", 5),
-        GrammarTopic("si-clauses", "If clauses", "real and hypothetical conditions", 5),
-    )
-    fun topics(languageID: String): List<GrammarTopic> = if (languageID == "es") spanish else emptyList()
+    fun topics(languageID: String): List<GrammarTopic> = LearningPath.levels(languageID).flatMap { it.units }
     fun topic(languageID: String, key: String) = topics(languageID).firstOrNull { it.key == key }
 }
 
@@ -88,7 +70,8 @@ object Practice {
             score >= .6 -> Triple(2.0, streak, lapses)
             else -> Triple(1.0, 0, lapses + 1)
         }
-        return TopicProgress(lesson.topicKey, lesson.title, lesson.languageID, now, score, interval, (previous?.lessons ?: 0) + 1, nextStreak, nextLapses)
+        return TopicProgress(lesson.topicKey, lesson.title, lesson.languageID, now, score, interval, (previous?.lessons ?: 0) + 1, nextStreak, nextLapses,
+            maxOf(previous?.bestScore ?: 0.0, score))
     }
 
     fun complete(personal: PersonalArchive, lesson: Lesson, now: Double = nowSeconds()): PersonalArchive {
@@ -120,8 +103,9 @@ object Practice {
         }.take(2).forEach { p ->
             if (out.none { it.key == mistakeKey(p) }) out += PracticeSuggestion(mistakeKey(p), p.pattern, PracticeSuggestion.Reason.mistakes, LessonSource.mistakes, pattern = p)
         }
-        Curriculum.topics(languageID).filter { it.key !in personal.topics && it.level <= level + 1 }
-            .firstOrNull()?.let { out += PracticeSuggestion(it.key, it.title, PracticeSuggestion.Reason.next, LessonSource.next, topic = it) }
+        // The next step is the next unit on the learning path.
+        LearningPath.nextUnit(personal, languageID)
+            ?.let { out += PracticeSuggestion(it.key, it.title, PracticeSuggestion.Reason.next, LessonSource.next, topic = it) }
         return out.distinctBy { it.key }.take(limit)
     }
 
@@ -143,14 +127,28 @@ Personalise: use the learner's interests, people and plans, their own words from
 """.trimIndent()
 
     fun lessonInput(focus: String, profile: String, level: Int, mistakes: List<Mistake>, words: List<String>, recent: List<TopicProgress>,
-        lastTime: List<String> = emptyList()): String = buildString {
+        lastTime: List<String> = emptyList(), lastScore: Double? = null): String = buildString {
         appendLine("FOCUS: $focus")
+        when {
+            lastScore == null -> Unit
+            lastScore >= .9 -> appendLine("DIFFICULTY: they scored ${(lastScore * 100).toInt()}% last time. Make this lesson clearly more challenging: longer sentences, fewer hints, more speaking.")
+            lastScore < .5 -> appendLine("DIFFICULTY: they scored ${(lastScore * 100).toInt()}% last time. Make this lesson gentler: shorter sentences, more scaffolding, more multiple choice before production.")
+            else -> appendLine("DIFFICULTY: they scored ${(lastScore * 100).toInt()}% last time. Keep a similar level but vary the sentences.")
+        }
         if (lastTime.isNotEmpty()) appendLine("LAST TIME ON THIS TOPIC THEY STRUGGLED WITH (revisit these exact points in new sentences):\n" + lastTime.joinToString("\n") { "- $it" })
-        appendLine("LEVEL (0 beginner to 5 advanced, provisional): $level")
+        appendLine("LEVEL: $level (path level 1 beginner to 10 fluent)")
         appendLine("PROFILE: " + profile.ifBlank { "(unknown)" }.take(MistakeLog.MAX_PROFILE))
         if (mistakes.isNotEmpty()) appendLine("LEARNER'S OWN ERRORS:\n" + mistakes.take(8).joinToString("\n") { "- \"${it.said}\" → \"${it.corrected}\" (${it.pattern})" })
         if (words.isNotEmpty()) appendLine("WORDS THEY KNOW: " + words.take(30).joinToString(", "))
         if (recent.isNotEmpty()) appendLine("RECENT PRACTICE: " + recent.take(6).joinToString("; ") { "${it.title} ${(it.lastScore * 100).toInt()}%" })
+    }
+
+    /** A lesson on anything the learner asks for, kept under its own key for review. */
+    fun customSuggestion(request: String): PracticeSuggestion {
+        val text = request.trim().take(120)
+        val slug = text.lowercase().canonical().replace(Regex("[^\\p{L}\\p{N}]+"), "-").trim('-').take(50)
+        return PracticeSuggestion("custom:$slug", text.take(60), PracticeSuggestion.Reason.next, LessonSource.chosen,
+            topic = GrammarTopic("custom:$slug", text.take(60), "The learner asked for a lesson on: $text", 0))
     }
 
     fun focus(suggestion: PracticeSuggestion): String = when {

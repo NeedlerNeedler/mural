@@ -119,7 +119,7 @@ class PersonalLearning(
         val response = if (!MistakeLog.hasLearnerSpeech(session)) MistakeLog.Response(emptyList()) else {
             val known = patterns(session.languageID).map { it.pattern }
             val result = respond(MistakeLog.instructions(language, meaningLanguage(), known),
-                MistakeLog.input(session, archive.profile, archive.lessons.lastOrNull { it.callSessionID == session.id }?.let(LessonTeacher::analysisContext).orEmpty()),
+                MistakeLog.input(session, archive.profile, context(session)),
                 MistakeLog.schema())
             onUsage(session.id, result)
             json.decodeFromString(MistakeLog.Response.serializer(), result.text)
@@ -128,7 +128,16 @@ class PersonalLearning(
         // The conversation may have been deleted or corrected while the request was running.
         val current = sessions().firstOrNull { it.id == session.id } ?: return
         if (MistakeLog.revision(current) != MistakeLog.revision(session)) return
-        archive = MistakeLog.record(archive, session, found, response.summary, response.profile, response.nextTopic(session)); persist()
+        archive = MistakeLog.record(archive, session, found, response.summary, response.profile, response.nextTopic(session),
+            (response.levelCheckPassed to response.levelCheckFeedback).takeIf { session.id in archive.levelCheckSessions }); persist()
+    }
+
+    /** Extra context when the conversation was a lesson call or a level check. */
+    private fun context(session: SessionRecord): String {
+        archive.levelCheckSessions[session.id]?.let { level ->
+            LearningPath.levels(session.languageID).getOrNull(level - 1)?.let { return LearningPath.checkContext(it) }
+        }
+        return archive.lessons.lastOrNull { it.callSessionID == session.id }?.let(LessonTeacher::analysisContext).orEmpty()
     }
 
     private suspend fun persist() {
