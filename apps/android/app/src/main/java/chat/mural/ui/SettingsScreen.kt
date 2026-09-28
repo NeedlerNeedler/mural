@@ -192,9 +192,10 @@ fun SettingsScreen(vm: MuralViewModel, onExport: () -> Unit, onImport: () -> Uni
                                 prefs.sessionMinutes.toString(), limits.map { it.toString() to stringResource(R.string.settings_limit_minutes, it) },
                                 "settings-conversation-limit", !vm.isRunning) { vm.updatePreferences(prefs.copy(sessionMinutes = it.toInt())) }
                             SettingsDivider()
-                            SettingsRow(stringResource(R.string.settings_spent_today), formatUSD(vm.spentToday()))
+                            val spent = androidx.compose.runtime.remember(Ref(vm.archive.sessions), Ref(vm.personal.archive)) { vm.spentToday() to vm.spentThisMonth() }
+                            SettingsRow(stringResource(R.string.settings_spent_today), formatUSD(spent.first))
                             SettingsDivider()
-                            SettingsRow(stringResource(R.string.settings_spent_month), formatUSD(vm.spentThisMonth()))
+                            SettingsRow(stringResource(R.string.settings_spent_month), formatUSD(spent.second))
                             SettingsDivider()
                             val limit = vm.personal.archive.dailyLimitUSD
                             val off = stringResource(R.string.settings_profile_off)

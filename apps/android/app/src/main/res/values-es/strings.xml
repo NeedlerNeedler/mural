@@ -350,5 +350,5 @@
     <string name="settings_spent_today">Gastado hoy (estimación)</string>
     <string name="settings_spent_month">Este mes (estimación)</string>
     <string name="settings_daily_limit">Límite de gasto diario</string>
-    <string name="settings_spending_note">Estimación según el uso registrado: voz a 0,05 $ por minuto más un poco de texto. Con un límite, las conversaciones se cierran antes de alcanzarlo. Consulta el importe exacto en tu cuenta de OpenAI.</string>
+    <string name="settings_spending_note">Estimación según el uso registrado: voz a 0,05 $ por minuto más un poco de texto. El límite se aplica a la voz: las conversaciones se cierran antes de alcanzarlo (las lecciones en silencio cuestan céntimos). Consulta el importe exacto en tu cuenta de OpenAI.</string>
 </resources>

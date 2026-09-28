@@ -985,7 +985,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     fun end(reason: String = "Ended by you") {
         if (state !in listOf("active", "connecting")) return
         val connecting = state == "connecting"
-        state = "closing"; isMuted = true
+        state = "closing"; isMuted = true; secondsLeft = null
         connectionJob?.cancel(); durationJob?.cancel(); assessmentJob?.cancel(); actionJob?.cancel(); clearLookup()
         delegations.values.toList().forEach { it.cancel() }; delegations.clear(); working = false
         updateSession { it.endReason = reason }
@@ -1093,7 +1093,9 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         val teacher = practice.lesson?.takeIf { lessonCall }?.let { LessonTeacher.session(it, language) }.orEmpty()
         val pacing = if (LearningPath.levels(language.id).isEmpty()) "" else
             LevelPacing.instruction(LevelPacing.level(LearningPath.currentLevel(personal.archive, language.id), learner.challenge))
-        return listOf(base, ConversationStyle.now(), ConversationStyle.CORRECTIONS, pacing, personalLines, teacher).filter { it.isNotEmpty() }.joinToString("\n")
+        // Most important first, so a length cap would only ever trim the optional background at the end.
+        return listOf(base, teacher, ConversationStyle.now(), ConversationStyle.CORRECTIONS, pacing, personalLines)
+            .filter { it.isNotEmpty() }.joinToString("\n").take(MAX_INSTRUCTIONS)
     }
     /** Themed conversations keep their greeting; free ones get a varied, time-aware opener. */
     private fun openerInstruction(): String {
@@ -1102,6 +1104,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
             .firstNotNullOfOrNull { personal.archive.summaries[it.id] }
         return ConversationStyle.opener(language, personal.archive, recap)
     }
+    private val MAX_INSTRUCTIONS = 11_000
     /** Seconds left in the current conversation, for the countdown on Talk. */
     var secondsLeft by mutableStateOf<Int?>(null); private set
     /** Set by the home-screen widget; the UI consumes it once history has loaded. */

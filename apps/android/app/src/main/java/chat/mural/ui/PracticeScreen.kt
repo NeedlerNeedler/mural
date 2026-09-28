@@ -280,7 +280,14 @@ private fun ExerciseView(vm: MuralViewModel, exercise: Exercise, onListen: (Inte
                 val said = vm.learnerSpeechSince(practice.shownAt)
                 // Submit on its own once the learner has finished speaking (no new words for a moment).
                 LaunchedEffect(said) {
-                    if (said.isNotBlank()) { delay(AUTO_SUBMIT_MS); if (practice.current == null && !practice.checking) practice.answer(said) }
+                    // A clearly right answer goes quickly; anything else needs a real attempt (two or more words) and a longer pause,
+                    // so a quick "vale" or "¿qué?" to the teacher is not taken as the answer.
+                    val right = said.isNotBlank() && Practice.localVerdict(exercise, said) == Verdict.correct
+                    val attempt = said.trim().split(Regex("\\s+")).count { it.any(Char::isLetter) } >= 2
+                    if (right || attempt) {
+                        delay(if (right) AUTO_SUBMIT_RIGHT_MS else AUTO_SUBMIT_MS)
+                        if (practice.current == null && !practice.checking) practice.answer(said)
+                    }
                 }
                 Text(stringResource(R.string.practice_say_to_mural), color = MuralColors.Secondary)
                 if (said.isNotBlank()) {
@@ -417,5 +424,6 @@ private fun CallReview(vm: MuralViewModel, callID: String) {
     }
 }
 
-private const val AUTO_SUBMIT_MS = 1800L
+private const val AUTO_SUBMIT_MS = 2500L
+private const val AUTO_SUBMIT_RIGHT_MS = 1200L
 private const val AUTO_ADVANCE_MS = 2500L
