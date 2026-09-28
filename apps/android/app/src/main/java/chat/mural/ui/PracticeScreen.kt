@@ -95,7 +95,7 @@ private fun PracticeHome(vm: MuralViewModel) {
         val mine = personal.topics.values.filter { it.key.startsWith("custom:") && it.languageID == languageID }.sortedByDescending { it.lastPracticed }.take(10)
         items(mine, key = { "c-" + it.key }) { t ->
             PracticeCard(t.title, stringResource(R.string.practice_topic_done, (t.lastScore * 100).toInt(), formatDate(t.dueAt)), MuralColors.Surface,
-                loading = practice.preparing == t.key, enabled = practice.preparing == null) { practice.start(Practice.customSuggestion(t.title)) }
+                loading = practice.preparing == t.key, enabled = practice.preparing == null) { practice.start(Practice.customRepeat(t)) }
         }
         if (levels.isNotEmpty()) {
             item { SectionLabel(stringResource(R.string.practice_path_title)) }
@@ -127,8 +127,9 @@ private fun PathCard(vm: MuralViewModel, level: PathLevel, unitSuggestion: (Gram
                 Text(stringResource(R.string.practice_check_not_yet, lastCheck.feedback), style = MaterialTheme.typography.bodySmall)
             if (next != null) PrimaryButton(stringResource(R.string.practice_continue_unit, next.title), Modifier.testTag("path-continue"),
                 enabled = vm.practice.preparing == null) { vm.practice.start(unitSuggestion(next)) }
-            else PrimaryButton(stringResource(R.string.practice_take_check, LearningPath.CHECK_MINUTES), Modifier.testTag("path-check"),
-                enabled = !vm.isRunning) { vm.startLevelCheck(level.number) }
+            else if (LearningPath.readyForCheck(personal, vm.language.id)) PrimaryButton(stringResource(R.string.practice_take_check, LearningPath.CHECK_MINUTES),
+                Modifier.testTag("path-check"), enabled = !vm.isRunning) { vm.startLevelCheck(level.number) }
+            else Text(stringResource(R.string.practice_path_complete), style = MaterialTheme.typography.titleMedium)
             if (vm.practice.preparing == next?.key && next != null) CircularProgressIndicator(Modifier.size(20.dp).align(Alignment.CenterHorizontally), strokeWidth = 2.dp, color = MuralColors.Orange)
         }
     }

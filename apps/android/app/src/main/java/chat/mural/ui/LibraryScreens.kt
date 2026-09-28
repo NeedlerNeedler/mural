@@ -262,7 +262,7 @@ fun WordsScreen(vm: MuralViewModel, standalone: Boolean = true) {
         item { Spacer(Modifier.height(24.dp)) }
     }
     selected?.let { word -> WordDialog(word, onRemove = { vm.hideWord(word.id); selected = null }, onDismiss = { selected = null },
-        known = vm.isKnown(word.lemma) || vm.isKnown(word.form), onKnownChange = { vm.markKnown(word.lemma, it); vm.markKnown(word.form, it) }) }
+        known = vm.isKnown(word.lemma) || vm.isKnown(word.form), onKnownChange = { vm.markKnown(word.lemma, word.form, known = it) }) }
 }
 
 @Composable

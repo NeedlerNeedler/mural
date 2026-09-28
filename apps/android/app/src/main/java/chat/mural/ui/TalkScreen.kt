@@ -294,7 +294,7 @@ fun TalkScreen(
     if (typing) TypedReplySheet(vm.language.name, vm.working, onSendTyped, onDismiss = { typing = false },
         error = vm.typedReplyError, completedSends = vm.typedRepliesSent, onOpen = { vm.clearTypedReplyError(); vm.noteTypingActivity() }, onTyping = vm::noteTypingActivity)
     if (lookup) WordLookupSheet(lookupWord, lookupSentence, vm.language.id, vm.lookupResult, vm.lookupError, vm.lookupLoading,
-        known = vm.isKnown(lookupWord), onKnownChange = { vm.markKnown(lookupWord, it) },
+        known = vm.isKnown(lookupWord), onKnownChange = { vm.markKnown(lookupWord, known = it) },
         onDismiss = { vm.clearLookup(); lookup = false; lookupWord = "" })
     transcript?.let { TranscriptDialog(vm, it, onDismiss = { transcript = null }) }
 }

@@ -24,7 +24,11 @@ class PersonalRepository(context: Context) {
         val decoded = if (base.length() > PersonalArchiveCodec.MAX_BYTES) null
             else PersonalArchiveCodec.tryDecode(file.readFully().toString(Charsets.UTF_8))
         if (decoded != null) return decoded
-        base.renameTo(File(base.parentFile, "personal.unreadable-${System.currentTimeMillis()}.json"))
+        val aside = File(base.parentFile, "personal.unreadable-${System.currentTimeMillis()}.json")
+        if (!base.renameTo(aside)) {
+            // Keep a copy before anything can overwrite the original.
+            runCatching { base.copyTo(aside, overwrite = false) }.onFailure { throw IllegalStateException("personal.json could not be set aside") }
+        }
         return PersonalArchive()
     }
     fun save(archive: PersonalArchive) {
@@ -61,7 +65,9 @@ class PersonalLearning(
 
     fun start() = scope.launch {
         // Failures get a fresh chance each launch; limits apply to files written by older builds too.
-        archive = MistakeLog.compact(MistakeLog.prune(load(), sessions())).copy(failures = emptyMap())
+        // If the file can't be read or safely set aside, personal features stay off this launch rather than risk overwriting it.
+        val loaded = try { load() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { return@launch }
+        archive = MistakeLog.compact(MistakeLog.prune(loaded, sessions())).copy(failures = emptyMap())
         isReady = true
         persist(); catchUp()
     }

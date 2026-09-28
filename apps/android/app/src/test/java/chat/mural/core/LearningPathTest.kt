@@ -71,3 +71,21 @@ class LearningPathTest {
         assertTrue(old.levelChecks.isEmpty() && old.levelCheckSessions.isEmpty())
     }
 }
+
+class PathReviewFixesTest {
+    @Test fun customLessonsKeepTheirKeyAndWording() {
+        val request = Practice.customSuggestion("Ordering at a tapas bar")
+        val generated = Practice.Generated("Tapas: pedir con cortesía", "e", List(4) { Practice.GeneratedExercise(ExerciseKind.type, "p", emptyList(), listOf("a"), "") })
+        val lesson = Practice.lesson(generated, request, "es")!!
+        assertEquals("Ordering at a tapas bar", lesson.title)
+        val progress = Practice.complete(PersonalArchive(), lesson).topics[request.key]!!
+        assertEquals(request.key, Practice.customRepeat(progress).key)
+    }
+
+    @Test fun noLevelCheckOnceThePathIsComplete() {
+        val s = SessionRecord(languageID = "es").also { it.endedAt = 1.0 }
+        val done = MistakeLog.record(PersonalArchive(levelCheckSessions = mapOf(s.id to 10)), s, emptyList(), levelCheck = true to "")
+        assertEquals(10, LearningPath.passedLevel(done, "es"))
+        assertFalse(LearningPath.readyForCheck(done, "es"))
+    }
+}

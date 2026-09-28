@@ -151,6 +151,10 @@ Personalise: use the learner's interests, people and plans, their own words from
             topic = GrammarTopic("custom:$slug", text.take(60), "The learner asked for a lesson on: $text", 0))
     }
 
+    /** Repeats a custom lesson under its existing key. */
+    fun customRepeat(progress: TopicProgress) = PracticeSuggestion(progress.key, progress.title, PracticeSuggestion.Reason.due, LessonSource.review,
+        topic = GrammarTopic(progress.key, progress.title, "The learner asked for a lesson on: ${progress.title}", 0))
+
     fun focus(suggestion: PracticeSuggestion): String = when {
         suggestion.pattern != null -> "the learner's recurring error: ${suggestion.pattern.pattern}"
         suggestion.topic != null -> "${suggestion.topic.title}: ${suggestion.topic.description}"
@@ -179,7 +183,9 @@ Personalise: use the learner's interests, people and plans, their own words from
             }
         }.take(10)
         if (exercises.size < 4 || generated.explanation.isBlank()) return null
-        return Lesson(languageID = languageID, topicKey = suggestion.key, title = generated.title.trim().ifBlank { suggestion.title }.take(80),
+        // Custom lessons keep the learner's own wording so repeats land on the same entry.
+        val title = if (suggestion.key.startsWith("custom:")) suggestion.title else generated.title.trim().ifBlank { suggestion.title }
+        return Lesson(languageID = languageID, topicKey = suggestion.key, title = title.take(80),
             source = suggestion.source, explanation = generated.explanation.trim().take(1200), exercises = exercises)
     }
 

@@ -222,15 +222,33 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         personal.archive.fadeMeanings && meaningLanguage != module.name
     private var knownCache: Triple<Int, PersonalArchive, Set<String>>? = null
     /** Words the learner knows; recomputed only when assessments or personal marks change. */
+    private var knownJob: Job? = null
+    /** Words the learner knows. Recomputed off the main thread when evidence changes; the last result is used meanwhile. */
     fun knownWords(): Set<String> {
         val stamp = archive.sessions.sumOf { it.assessments.size } * 31 + archive.preferences.hiddenWords.size + language.id.hashCode()
-        knownCache?.let { (s, p, k) -> if (s == stamp && p === personal.archive) return k }
-        return MixedMeaning.known(learner.words, personal.archive.knownOverrides).also { knownCache = Triple(stamp, personal.archive, it) }
+        val cached = knownCache
+        if (cached != null && cached.first == stamp && cached.second === personal.archive) return cached.third
+        if (cached == null) return computeKnown().also { knownCache = Triple(stamp, personal.archive, it) }
+        if (knownJob?.isActive != true) {
+            val sessions = archive.sessions.toList(); val languageID = language.id; val hidden = archive.preferences.hiddenWords
+            val marks = personal.archive
+            knownJob = viewModelScope.launch {
+                val known = withContext(Dispatchers.Default) {
+                    MixedMeaning.known(LearningEngine.project(sessions, languageID, hidden).words, marks.knownOverrides)
+                }
+                knownCache = Triple(stamp, marks, known); knownVersion++
+            }
+        }
+        return cached.third
     }
+    private fun computeKnown() = MixedMeaning.known(learner.words, personal.archive.knownOverrides)
+    /** Bumped when a background recomputation lands, so the UI re-reads [meaningCollapsed]. */
+    private var knownVersion by mutableStateOf(0)
     fun isKnown(word: String) = MixedMeaning.token(word) in knownWords()
-    fun markKnown(word: String, known: Boolean) {
-        val key = MixedMeaning.token(word).takeIf { it.isNotEmpty() } ?: return
-        personal.edit { it.copy(knownOverrides = (it.knownOverrides + (key to known)).entries.toList().takeLast(2000).associate { e -> e.key to e.value }) }
+    fun markKnown(vararg words: String, known: Boolean) {
+        val keys = words.map(MixedMeaning::token).filter { it.isNotEmpty() }.distinct()
+        if (keys.isEmpty()) return
+        personal.edit { p -> p.copy(knownOverrides = (p.knownOverrides + keys.map { it to known }).entries.toList().takeLast(2000).associate { e -> e.key to e.value }) }
     }
     fun setFadeMeanings(enabled: Boolean) = personal.edit { it.copy(fadeMeanings = enabled) }
     private val revealedMeanings = androidx.compose.runtime.mutableStateListOf<String>()
@@ -238,10 +256,12 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     val meaningCollapsed: Boolean get() {
         if (!fadingMeanings()) return false
         val passage = session?.passages?.lastOrNull { it.speaker == Speaker.assistant } ?: return false
-        return passage.revisionKey !in revealedMeanings && MixedMeaning.hide(passage.text, knownWords(), language.id)
+        knownVersion
+        // Keyed by passage id, which stays the same while the reply is still streaming in.
+        return passage.id !in revealedMeanings && MixedMeaning.hide(passage.text, knownWords(), language.id)
     }
     fun revealMeaning() {
-        session?.passages?.lastOrNull { it.speaker == Speaker.assistant }?.let { revealedMeanings += it.revisionKey }
+        session?.passages?.lastOrNull { it.speaker == Speaker.assistant }?.let { revealedMeanings += it.id }
         if (revealedMeanings.size > 200) revealedMeanings.removeRange(0, 100)
     }
     private val finalAssessments = FinalAssessmentQueue(viewModelScope) { snapshot, passage -> requestAssessment(snapshot, passage) }
@@ -323,18 +343,18 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     fun startLevelCheck(level: Int) {
         if (isRunning) return
         val path = LearningPath.levels(language.id).getOrNull(level - 1) ?: return
-        closeLesson(); chooseTheme(LearningPath.checkTheme(path)); levelCheckRequested = level to nowSeconds(); requestQuickStart()
+        closeLesson(); chooseTheme(LearningPath.checkTheme(path)); requestQuickStart()
     }
-    private var levelCheckRequested: Pair<Int, Double>? = null
     /** The conversation currently being used as a level check, if any. */
     private var levelCheckSessionID: String? = null
+    /** A level-check theme can only come from [startLevelCheck], so a conversation started with it is that check. */
     private fun claimPendingLevelCheck() {
-        val requested = levelCheckRequested; levelCheckRequested = null
         val id = session?.id
+        val level = selectedTheme?.id?.removePrefix("level-check-")?.takeIf { selectedTheme?.id?.startsWith("level-check-") == true }?.toIntOrNull()
         levelCheckSessionID = null
-        if (requested != null && id != null && nowSeconds() - requested.second < 120 && selectedTheme?.id == "level-check-${requested.first}") {
+        if (id != null && level != null && level in 1..LearningPath.LEVELS) {
             levelCheckSessionID = id
-            personal.edit { it.copy(levelCheckSessions = it.levelCheckSessions + (id to requested.first)) }
+            personal.edit { it.copy(levelCheckSessions = it.levelCheckSessions + (id to level)) }
         }
     }
     /** A lesson call only counts if the voice session starts soon after it was requested. */
