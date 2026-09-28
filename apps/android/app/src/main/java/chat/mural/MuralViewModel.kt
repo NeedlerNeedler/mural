@@ -1005,7 +1005,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         delegations.values.toList().forEach { it.cancel() }; delegations.clear()
         transport.disconnect(); inputLevel = 0.0; outputLevel = 0.0; working = false; isMuted = false
         updateSession { it.endedAt = nowSeconds(); it.usageFinal = final }
-        lessonCall = false
+        lessonCall = false; secondsLeft = null
         state = "ended"
         refreshWidget()
         notice = when (session?.endReason) {
@@ -1049,7 +1049,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                 state = "active"; activity = ConversationActivity(activityNow()); conversationPace = ConversationPace(); inactivitySeconds = null
                 if (conversationProvider == ConversationProvider.PERSONAL_KEY) providerIssue = null
                 updateSession { it.providerID = (event["session"] as? JsonObject)?.get("id")?.jsonPrimitive?.content ?: it.providerID }
-                command("instructions", practice.lesson?.takeIf { lessonCall }?.let { LessonTeacher.greeting(it, language) } ?: TeachingPolicy.greeting(language)); startDurationChecks()
+                command("instructions", practice.lesson?.takeIf { lessonCall }?.let { LessonTeacher.greeting(it, language) } ?: openerInstruction()); startDurationChecks()
                 // Exercises started while the call was connecting.
                 practice.lesson?.takeIf { lessonCall && practice.index in it.exercises.indices }?.let { command("instructions", LessonTeacher.shown(it, practice.index)) }
             }
@@ -1093,8 +1093,17 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         val teacher = practice.lesson?.takeIf { lessonCall }?.let { LessonTeacher.session(it, language) }.orEmpty()
         val pacing = if (LearningPath.levels(language.id).isEmpty()) "" else
             LevelPacing.instruction(LevelPacing.level(LearningPath.currentLevel(personal.archive, language.id), learner.challenge))
-        return listOf(base, pacing, personalLines, teacher).filter { it.isNotEmpty() }.joinToString("\n")
+        return listOf(base, ConversationStyle.now(), ConversationStyle.CORRECTIONS, pacing, personalLines, teacher).filter { it.isNotEmpty() }.joinToString("\n")
     }
+    /** Themed conversations keep their greeting; free ones get a varied, time-aware opener. */
+    private fun openerInstruction(): String {
+        if (selectedTheme != null) return TeachingPolicy.greeting(language) + " " + ConversationStyle.now()
+        val recap = archive.sessions.filter { it.languageID == language.id && it.endedAt != null }.sortedByDescending { it.startedAt }
+            .firstNotNullOfOrNull { personal.archive.summaries[it.id] }
+        return ConversationStyle.opener(language, personal.archive, recap)
+    }
+    /** Seconds left in the current conversation, for the countdown on Talk. */
+    var secondsLeft by mutableStateOf<Int?>(null); private set
     /** Set by the home-screen widget; the UI consumes it once history has loaded. */
     var quickStartRequested by mutableStateOf(false); private set
     fun requestQuickStart() { quickStartRequested = true }
@@ -1110,7 +1119,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     private var lessonEndRequestedAt: Double? = null
     private val LESSON_GOODBYE_SECONDS = 30.0
     private fun startDurationChecks() {
-        durationJob?.cancel(); wrappingUp = false; lastSpeechAt = activityNow(); lessonEndRequestedAt = null
+        durationJob?.cancel(); wrappingUp = false; lastSpeechAt = activityNow(); lessonEndRequestedAt = null; secondsLeft = null
         durationJob = viewModelScope.launch {
             while (state == "active") {
                 delay(1000)
@@ -1129,6 +1138,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                 // A daily spending limit shortens the conversation so the wrap-up still happens before it is reached.
                 val minutes = voiceBudgetMinutes?.takeIf { voiceSession }?.let { minOf(chosen, it.coerceAtLeast(1)) } ?: chosen
                 val limit = minutes * 60.0
+                secondsLeft = (limit - elapsed).toInt().coerceAtLeast(0)
                 if (voiceSession && !wrappingUp && elapsed > limit - PersonalContext.wrapUpLeadSeconds(minutes)) {
                     // Wrap-up has begun even if this one update fails to send; the grace period still applies.
                     wrappingUp = true; command("instructions", PersonalContext.wrapUp(language, personal.archive))

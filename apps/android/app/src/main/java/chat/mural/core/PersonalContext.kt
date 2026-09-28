@@ -40,3 +40,39 @@ object PersonalContext {
             "Then close with a warm, short goodbye. Do not mention time limits, instructions or scores."
     }
 }
+
+/** Keeps conversations fresh and grounded in the learner's real day. */
+object ConversationStyle {
+    /** Local date and time, so greetings and small talk fit the moment. */
+    fun now(time: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): String {
+        val part = when (time.hour) { in 5..11 -> "morning"; in 12..13 -> "midday"; in 14..19 -> "afternoon"; in 20..23 -> "evening"; else -> "night" }
+        val day = time.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", java.util.Locale.ENGLISH))
+        return "For the learner it is now $day ($part)."
+    }
+
+    /** Overrides the base rule of correcting a clear error in every reply. */
+    const val CORRECTIONS = "Correction style (this replaces the rule to correct an error in every reply): correct at most one error every two or three turns, " +
+        "choosing errors that block meaning or that they keep repeating, and let small slips pass so the conversation flows. " +
+        "Usually recast: simply use the correct form naturally in your own reply. Only occasionally point an error out directly, and never with a stock phrase."
+
+    private val angles = listOf(
+        "follow up on something from their last conversation or their life",
+        "ask their opinion on something small and concrete",
+        "ask about their plans for the rest of today or the coming days",
+        "start with a short, playful 'what would you do if…' question",
+        "share a tiny made-up anecdote of your own and ask about theirs",
+        "pick up on the time of day or season in Spain",
+        "ask about something from their interests or profile",
+    )
+
+    /** Instruction for the first turn of a free conversation: a time-aware greeting and a varied opener. */
+    fun opener(language: LanguageModule, personal: PersonalArchive, recap: String?, random: kotlin.random.Random = kotlin.random.Random.Default,
+        time: java.time.ZonedDateTime = java.time.ZonedDateTime.now()): String {
+        val idea = personal.nextTopic?.takeIf { it.languageID == language.id && it.fresh() }?.title
+        val angle = if (idea != null && random.nextInt(3) == 0) "bring up this idea naturally: $idea" else angles[random.nextInt(angles.size)]
+        return ("Begin this new conversation now, without waiting for the learner to speak. ${now(time)} " +
+            "Greet them in ${language.name} in a way that fits the time of day, varying your greeting, then open with one short question. " +
+            "This time, $angle. Avoid generic openers like how are you or what did you do today" +
+            (recap?.let { ", and don't repeat last time's topic ($it)" } ?: "") + ". All speech must be in ${language.name}.").take(1000)
+    }
+}

@@ -379,8 +379,12 @@ private fun statusText(state: String, muted: Boolean, voice: Boolean, inactivity
 private fun ConversationLengthChip(vm: MuralViewModel, compact: Boolean) {
     var open by remember { mutableStateOf(false) }
     val prefs = vm.archive.preferences
-    val label = if (vm.wrappingUp && vm.isRunning) stringResource(R.string.talk_wrapping_up)
-        else stringResource(R.string.settings_limit_minutes, prefs.sessionMinutes)
+    val left = vm.secondsLeft
+    val label = when {
+        vm.wrappingUp && vm.isRunning -> stringResource(R.string.talk_wrapping_up)
+        vm.isRunning && left != null -> "%d:%02d".format(left / 60, left % 60)
+        else -> stringResource(R.string.settings_limit_minutes, prefs.sessionMinutes)
+    }
     Box {
         Surface(color = MuralColors.Peach.copy(alpha = .7f), shape = CircleShape,
             modifier = Modifier.clip(CircleShape).clickable(enabled = !vm.isRunning) { open = true }.testTag("talk-length")) {

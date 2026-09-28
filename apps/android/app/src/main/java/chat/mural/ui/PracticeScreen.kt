@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import chat.mural.MuralViewModel
 import chat.mural.R
 import chat.mural.core.*
+import kotlinx.coroutines.delay
 
 @Composable
 fun PracticeScreen(vm: MuralViewModel) {
@@ -253,6 +255,11 @@ private fun ExerciseView(vm: MuralViewModel, exercise: Exercise, onListen: (Inte
     var typed by rememberSaveable { mutableStateOf("") }
     var typeInstead by rememberSaveable { mutableStateOf(false) }
     var speechUnavailable by rememberSaveable { mutableStateOf(false) }
+    // A correct spoken answer moves straight on; anything else waits so the feedback can be read.
+    val spoken = exercise.kind == ExerciseKind.speak || (vm.lessonCall && exercise.kind != ExerciseKind.choice && !typeInstead)
+    LaunchedEffect(result) {
+        if (result?.verdict == Verdict.correct && spoken) { delay(AUTO_ADVANCE_MS); if (practice.current == result) practice.next() }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(stringResource(when (exercise.kind) {
             ExerciseKind.choice -> R.string.practice_kind_choice
@@ -271,6 +278,10 @@ private fun ExerciseView(vm: MuralViewModel, exercise: Exercise, onListen: (Inte
             }
             vm.lessonCall && vm.isRunning && exercise.kind != ExerciseKind.choice && !typeInstead && result == null -> {
                 val said = vm.learnerSpeechSince(practice.shownAt)
+                // Submit on its own once the learner has finished speaking (no new words for a moment).
+                LaunchedEffect(said) {
+                    if (said.isNotBlank()) { delay(AUTO_SUBMIT_MS); if (practice.current == null && !practice.checking) practice.answer(said) }
+                }
                 Text(stringResource(R.string.practice_say_to_mural), color = MuralColors.Secondary)
                 if (said.isNotBlank()) {
                     Surface(shape = RoundedCornerShape(18.dp), color = MuralColors.Surface) {
@@ -405,3 +416,6 @@ private fun CallReview(vm: MuralViewModel, callID: String) {
         }
     }
 }
+
+private const val AUTO_SUBMIT_MS = 1800L
+private const val AUTO_ADVANCE_MS = 2500L

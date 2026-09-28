@@ -45,3 +45,26 @@ class ScaleWithMeTest {
         assertFalse(Practice.lessonInput("x", "", 3, emptyList(), emptyList(), emptyList()).contains("RECYCLE"))
     }
 }
+
+class ConversationStyleTest {
+    private val spanish = LanguageRegistry.get("es")!!
+    private val afternoon = java.time.ZonedDateTime.of(2026, 9, 28, 16, 30, 0, 0, java.time.ZoneOffset.UTC)
+
+    @Test fun timeAwareness() {
+        assertEquals("For the learner it is now Monday 28 September 2026, 16:30 (afternoon).", ConversationStyle.now(afternoon))
+        assertTrue(ConversationStyle.now(afternoon.withHour(8)).contains("(morning)"))
+        assertTrue(ConversationStyle.now(afternoon.withHour(2)).contains("(night)"))
+    }
+
+    @Test fun openersVaryAndAvoidLastTopic() {
+        val openers = (0 until 40).map { ConversationStyle.opener(spanish, PersonalArchive(), "Talked about work.", kotlin.random.Random(it), afternoon) }
+        assertTrue(openers.toSet().size >= 4)
+        assertTrue(openers.all { it.contains("afternoon") && it.contains("don't repeat last time's topic (Talked about work.)") && it.length <= 1000 })
+        val idea = PersonalArchive(nextTopic = NextTopic("es", "Your trip to Madrid", "s"))
+        assertTrue((0 until 30).any { ConversationStyle.opener(spanish, idea, null, kotlin.random.Random(it), afternoon).contains("Your trip to Madrid") })
+    }
+
+    @Test fun correctionsAreSelective() {
+        assertTrue(ConversationStyle.CORRECTIONS.contains("every two or three turns") && ConversationStyle.CORRECTIONS.contains("recast"))
+    }
+}
