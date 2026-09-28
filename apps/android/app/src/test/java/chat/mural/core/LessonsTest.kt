@@ -40,10 +40,16 @@ class LessonsTest {
             exercises = List(of) { Exercise(ExerciseKind.type, "p", answers = listOf("a")) },
             results = List(of) { ExerciseResult(it, "a", if (it < correct) Verdict.correct else Verdict.wrong) })
         assertEquals(1.0, Practice.progress(null, done(1), 0.0).intervalDays, 0.0)
-        assertEquals(3.0, Practice.progress(null, done(3), 0.0).intervalDays, 0.0)
+        assertEquals(2.0, Practice.progress(null, done(3), 0.0).intervalDays, 0.0)
         val first = Practice.progress(null, done(4), 0.0)
-        assertEquals(4.0, first.intervalDays, 0.0)
-        assertEquals(8.0, Practice.progress(first, done(4), 0.0).intervalDays, 0.0)
+        assertEquals(3.0, first.intervalDays, 0.0)
+        val second = Practice.progress(first, done(4), 0.0)
+        assertEquals(7.5, second.intervalDays, 1e-9); assertEquals(2, second.streak)
+        val lapse = Practice.progress(second, done(1), 0.0)
+        assertEquals(1.0, lapse.intervalDays, 0.0); assertEquals(0, lapse.streak); assertEquals(1, lapse.lapses)
+        val recovered = Practice.progress(Practice.progress(lapse, done(4), 0.0), done(4), 0.0)
+        assertEquals(3.0 * 2.3, recovered.intervalDays, 1e-9)  // a lapse lowers the ease
+        assertEquals(2, Practice.progress(second, done(3), 0.0).streak)  // shaky keeps the streak
         assertEquals(2, Practice.progress(first, done(4), 0.0).lessons)
         val close = done(0).copy(results = List(4) { ExerciseResult(it, "a", Verdict.close) })
         assertEquals(.5, close.score, 1e-9)

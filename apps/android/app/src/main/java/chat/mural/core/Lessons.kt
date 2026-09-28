@@ -34,7 +34,7 @@ data class Lesson(
 
 @Serializable
 data class TopicProgress(val key: String, val title: String, val languageID: String, val lastPracticed: Double,
-    val lastScore: Double, val intervalDays: Double, val lessons: Int) {
+    val lastScore: Double, val intervalDays: Double, val lessons: Int, val streak: Int = 0, val lapses: Int = 0) {
     val dueAt get() = lastPracticed + intervalDays * 86400
 }
 
@@ -76,15 +76,19 @@ object Practice {
     const val MAX_LESSONS = 300
     fun mistakeKey(pattern: MistakePattern) = "mistake:" + pattern.key
 
-    /** Spaced review: good scores wait longer, weak scores come back tomorrow. */
+    /**
+     * Spaced review with an ease that shrinks after lapses: a solid lesson grows the interval, a shaky one comes back
+     * in two days without resetting the streak, and a weak one returns tomorrow.
+     */
     fun progress(previous: TopicProgress?, lesson: Lesson, now: Double = nowSeconds()): TopicProgress {
         val score = lesson.score
-        val interval = when {
-            score >= .85 -> ((previous?.intervalDays ?: 2.0) * 2).coerceIn(4.0, 30.0)
-            score >= .6 -> 3.0
-            else -> 1.0
+        val streak = previous?.streak ?: 0; val lapses = previous?.lapses ?: 0
+        val (interval, nextStreak, nextLapses) = when {
+            score >= .85 -> Triple(if (streak == 0) 3.0 else ((previous?.intervalDays ?: 3.0) * (2.5 - .2 * minOf(lapses, 5))).coerceIn(3.0, 60.0), streak + 1, lapses)
+            score >= .6 -> Triple(2.0, streak, lapses)
+            else -> Triple(1.0, 0, lapses + 1)
         }
-        return TopicProgress(lesson.topicKey, lesson.title, lesson.languageID, now, score, interval, (previous?.lessons ?: 0) + 1)
+        return TopicProgress(lesson.topicKey, lesson.title, lesson.languageID, now, score, interval, (previous?.lessons ?: 0) + 1, nextStreak, nextLapses)
     }
 
     fun complete(personal: PersonalArchive, lesson: Lesson, now: Double = nowSeconds()): PersonalArchive {
@@ -159,8 +163,9 @@ Personalise: use the learner's interests, people and plans, their own words from
         "title" to str(), "explanation" to str(),
         "exercises" to buildJsonObject {
             put("type", "array")
+            put("maxItems", 10)
             put("items", obj(mapOf("kind" to enumeration(ExerciseKind.entries.map { it.name }), "prompt" to str(),
-                "options" to array(str()), "answers" to array(str()), "explanation" to str())))
+                "options" to array(str(), 5), "answers" to array(str(), 8), "explanation" to str())))
         }))
 
     /** Drops malformed exercises; a lesson needs at least four usable ones. */
@@ -219,7 +224,7 @@ feedback: one short, kind sentence in $meaningLanguage. For close or wrong, name
             "Ask questions that invite it, and correct slips in it gently. Don't lecture or quiz.", 0)
 
     private fun str() = buildJsonObject { put("type", "string") }
-    private fun array(items: JsonObject) = buildJsonObject { put("type", "array"); put("items", items) }
+    private fun array(items: JsonObject, max: Int) = buildJsonObject { put("type", "array"); put("maxItems", max); put("items", items) }
     private fun enumeration(values: List<String>) = buildJsonObject { put("type", "string"); put("enum", JsonArray(values.map(::JsonPrimitive))) }
     private fun obj(fields: Map<String, JsonElement>) = buildJsonObject {
         put("type", "object"); put("properties", JsonObject(fields))

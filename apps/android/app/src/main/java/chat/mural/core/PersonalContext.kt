@@ -14,8 +14,9 @@ object PersonalContext {
         // Errors the learner seems to have outgrown are left out.
         val clean = MistakeLog.cleanCounter(sessions, personal, languageID)
         val errors = MistakeLog.patterns(personal.mistakes, languageID).filter { clean(it) < MistakeLog.IMPROVING_AFTER }.take(3)
-        if (errors.isNotEmpty()) lines += "Errors they tend to make (if one comes up, correct it as you normally would): " +
-            errors.joinToString("; ") { p -> p.examples.first().let { "${p.pattern} (\"${it.said}\" → \"${it.corrected}\")" } }
+        // Only the rule and a correct form: repeating the learner's wrong form could reinforce it.
+        if (errors.isNotEmpty()) lines += "Rules they are still getting wrong (if one comes up, correct it as you normally would, and never repeat their wrong form): " +
+            errors.joinToString("; ") { p -> "${p.pattern} (correct: \"${p.examples.first().corrected}\")" }
         if (lines.isEmpty()) return ""
         return "Personal background from earlier conversations. Use it only where it fits naturally, as a friend who remembers would; never recite it or turn the chat into a drill.\n" +
             lines.joinToString("\n")

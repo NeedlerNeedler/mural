@@ -27,9 +27,10 @@ class PersonalContextTest {
         assertTrue(text.contains("About the learner: Works as a nurse."))
         assertTrue(text.contains("Last conversation: Planned the Madrid trip."))
         assertFalse(text.contains("fromage"))
-        assertTrue(text.contains("gender of -ma nouns (\"la problema\" → \"el problema\")"))
+        assertTrue(text.contains("gender of -ma nouns (correct: \"el problema\")"))
+        assertFalse(text.contains("la problema"))  // never prime the wrong form
         // At most three patterns, recurring first.
-        val errors = text.lines().single { it.startsWith("Errors") }
+        val errors = text.lines().single { it.startsWith("Rules") }
         assertTrue(errors.indexOf("gender of -ma nouns") < errors.indexOf("por vs para") || !errors.contains("por vs para"))
         assertEquals(3, errors.split(";").size)
         assertTrue(text.lines().size <= 5)

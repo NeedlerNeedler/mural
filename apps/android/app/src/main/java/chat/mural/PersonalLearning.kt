@@ -17,9 +17,16 @@ import kotlinx.serialization.json.JsonObject
 /** Private `personal.json`, separate from the shared learning archive. Excluded from backups like every app file. */
 class PersonalRepository(context: Context) {
     private val file = AtomicFile(File(context.filesDir, "personal.json"))
-    fun load(): PersonalArchive =
-        if (!file.baseFile.exists()) PersonalArchive()
-        else PersonalArchiveCodec.decode(file.readFully().toString(Charsets.UTF_8))
+    /** A damaged, oversized or newer file is set aside (never overwritten) and learning starts fresh beside it. */
+    fun load(): PersonalArchive {
+        val base = file.baseFile
+        if (!base.exists()) return PersonalArchive()
+        val decoded = if (base.length() > PersonalArchiveCodec.MAX_BYTES) null
+            else PersonalArchiveCodec.tryDecode(file.readFully().toString(Charsets.UTF_8))
+        if (decoded != null) return decoded
+        base.renameTo(File(base.parentFile, "personal.unreadable-${System.currentTimeMillis()}.json"))
+        return PersonalArchive()
+    }
     fun save(archive: PersonalArchive) {
         val stream = file.startWrite()
         try { stream.write(PersonalArchiveCodec.encode(archive).toByteArray(Charsets.UTF_8)); file.finishWrite(stream) }
@@ -53,7 +60,8 @@ class PersonalLearning(
     private val json = Json { ignoreUnknownKeys = true }
 
     fun start() = scope.launch {
-        archive = MistakeLog.prune(load(), sessions())
+        // Failures get a fresh chance each launch; limits apply to files written by older builds too.
+        archive = MistakeLog.compact(MistakeLog.prune(load(), sessions())).copy(failures = emptyMap())
         isReady = true
         persist(); catchUp()
     }
@@ -116,7 +124,7 @@ class PersonalLearning(
             onUsage(session.id, result)
             json.decodeFromString(MistakeLog.Response.serializer(), result.text)
         }
-        val found = MistakeLog.validate(response.mistakes, session)
+        val found = MistakeLog.validate(response.mistakes, session, patterns(session.languageID).map { it.pattern })
         // The conversation may have been deleted or corrected while the request was running.
         val current = sessions().firstOrNull { it.id == session.id } ?: return
         if (MistakeLog.revision(current) != MistakeLog.revision(session)) return
@@ -126,9 +134,8 @@ class PersonalLearning(
     private suspend fun persist() {
         if (!isReady) return
         val snapshot = archive
-        onChanged()
-        // A failed write is not fatal: everything here can be re-derived from the conversations.
-        try { writes.withLock { withContext(Dispatchers.IO) { store(snapshot) } } }
+        // A failed write keeps the in-memory state; the next change retries the whole file.
+        try { writes.withLock { withContext(Dispatchers.IO) { store(snapshot) } }; onChanged() }
         catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
     }
 }

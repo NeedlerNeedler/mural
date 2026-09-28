@@ -332,8 +332,11 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     fun beginLesson() {
         val lesson = practice.lesson ?: return
         if (state == "connecting") return
-        if (!lessonCall && state == "active" && voiceSession && command("instructions", LessonTeacher.session(lesson, language).take(1000)))
+        if (!lessonCall && state == "active" && voiceSession) {
+            // The briefing is longer than one update allows; a failed send still keeps the teacher following along.
+            LessonTeacher.session(lesson, language).chunked(1000).forEach { command("instructions", it) }
             lessonCall = true
+        }
         practice.begin()
     }
     /** Asks the UI to switch tabs (0 Talk … 3 Practice). */
@@ -352,7 +355,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
             when (kind) {
                 DailySuggestion.Kind.free -> requestQuickStart()
                 DailySuggestion.Kind.talk -> {
-                    personal.archive.nextTopic?.takeIf { it.languageID == language.id && !isRunning }?.let { chooseTheme(it.theme()) }
+                    personal.archive.nextTopic?.takeIf { it.languageID == language.id && it.fresh() && !isRunning }?.let { chooseTheme(it.theme()) }
                     requestQuickStart()
                 }
                 DailySuggestion.Kind.review, DailySuggestion.Kind.lesson -> {
@@ -1064,6 +1067,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
                 if (lessonEnd != null) {
                     val goodbyeSaid = lastSpeechAt > lessonEnd + 1 && activityNow() - lastSpeechAt > 2.5
                     if (goodbyeSaid || activityNow() - lessonEnd > LESSON_GOODBYE_SECONDS) { lessonEndRequestedAt = null; end("Lesson finished"); break }
+                    continue  // The lesson ending owns the call now; no wrap-up or time-limit ending on top.
                 }
                 val elapsed = nowSeconds() - current.startedAt
                 val limit = archive.preferences.sessionMinutes * 60.0

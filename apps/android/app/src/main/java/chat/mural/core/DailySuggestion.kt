@@ -21,7 +21,7 @@ object Daily {
         val today = day(now, zone)
         val talkedToday = sessions.any { it.languageID == languageID && day(it.startedAt, zone) == today && MistakeLog.hasLearnerSpeech(it) }
         val practisedToday = personal.lessons.any { l -> l.languageID == languageID && l.completedAt?.let { day(it, zone) == today } == true }
-        val topic = personal.nextTopic?.takeIf { it.languageID == languageID }
+        val topic = personal.nextTopic?.takeIf { it.languageID == languageID && it.fresh(now) }
         val practice = Practice.suggestions(personal, languageID, level, now, sessions = sessions)
         val talk = topic?.let { DailySuggestion(DailySuggestion.Kind.talk, it.title) }
         val lesson = practice.firstOrNull()?.let {
