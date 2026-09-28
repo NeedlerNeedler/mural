@@ -199,13 +199,15 @@ fun TalkScreen(
             Text(
                 when {
                     passage == null -> chat.mural.core.MeaningLanguages.greeting(vm.archive.preferences.meaningLanguage)
+                    vm.meaningCollapsed -> stringResource(R.string.talk_meaning_tap)
                     vm.meaning.isNotBlank() -> vm.meaning
                     vm.translating -> stringResource(R.string.talk_meaning_loading)
                     else -> ""
                 },
                 color = MuralColors.Secondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.testTag("meaning-caption"),
+                modifier = Modifier.testTag("meaning-caption")
+                    .then(if (passage != null && vm.meaningCollapsed) Modifier.clickable(onClick = vm::revealMeaning) else Modifier),
             )
             if (vm.meaningFailed) {
                 Text(stringResource(if (vm.meaningLimitReached) R.string.talk_meaning_too_long else R.string.talk_meaning_failed), color = MuralColors.Secondary, style = MaterialTheme.typography.bodySmall)
@@ -292,6 +294,7 @@ fun TalkScreen(
     if (typing) TypedReplySheet(vm.language.name, vm.working, onSendTyped, onDismiss = { typing = false },
         error = vm.typedReplyError, completedSends = vm.typedRepliesSent, onOpen = { vm.clearTypedReplyError(); vm.noteTypingActivity() }, onTyping = vm::noteTypingActivity)
     if (lookup) WordLookupSheet(lookupWord, lookupSentence, vm.language.id, vm.lookupResult, vm.lookupError, vm.lookupLoading,
+        known = vm.isKnown(lookupWord), onKnownChange = { vm.markKnown(lookupWord, it) },
         onDismiss = { vm.clearLookup(); lookup = false; lookupWord = "" })
     transcript?.let { TranscriptDialog(vm, it, onDismiss = { transcript = null }) }
 }

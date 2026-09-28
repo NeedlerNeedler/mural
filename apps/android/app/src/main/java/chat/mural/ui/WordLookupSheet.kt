@@ -17,7 +17,8 @@ import chat.mural.R
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WordLookupSheet(word: String, sentence: String, languageID: String,
-    explanation: String?, error: String?, loading: Boolean, onDismiss: () -> Unit) {
+    explanation: String?, error: String?, loading: Boolean, known: Boolean? = null, onKnownChange: ((Boolean) -> Unit)? = null,
+    onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MuralColors.Cream,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().testTag("word-lookup-sheet")) {
@@ -30,6 +31,7 @@ internal fun WordLookupSheet(word: String, sentence: String, languageID: String,
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
                 .padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Text(word, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.testTag("word-lookup-word"))
+                if (known != null && onKnownChange != null) KnownWordToggle(known, onKnownChange)
                 if (languageID == "zh") PinyinHelp(word)
                 SelectionContainer {
                     Text(sentence, style = MaterialTheme.typography.titleLarge, color = MuralColors.Secondary,

@@ -261,11 +261,12 @@ fun WordsScreen(vm: MuralViewModel, standalone: Boolean = true) {
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
-    selected?.let { word -> WordDialog(word, onRemove = { vm.hideWord(word.id); selected = null }, onDismiss = { selected = null }) }
+    selected?.let { word -> WordDialog(word, onRemove = { vm.hideWord(word.id); selected = null }, onDismiss = { selected = null },
+        known = vm.isKnown(word.lemma) || vm.isKnown(word.form), onKnownChange = { vm.markKnown(word.lemma, it); vm.markKnown(word.form, it) }) }
 }
 
 @Composable
-private fun WordDialog(word: WordState, onRemove: () -> Unit, onDismiss: () -> Unit) {
+private fun WordDialog(word: WordState, onRemove: () -> Unit, onDismiss: () -> Unit, known: Boolean, onKnownChange: (Boolean) -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = MuralColors.Surface) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
@@ -282,6 +283,7 @@ private fun WordDialog(word: WordState, onRemove: () -> Unit, onDismiss: () -> U
                     style = MaterialTheme.typography.bodySmall,
                     color = MuralColors.Secondary,
                 )
+                KnownWordToggle(known, onKnownChange)
                 MuralTextButton(onClick = onRemove) { Text(stringResource(R.string.words_remove_button), color = MuralColors.Red) }
                 MuralTextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.words_done_button)) }
             }

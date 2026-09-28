@@ -325,4 +325,8 @@
     <string name="practice_from_call">From the call</string>
     <string name="practice_reviewing_call">Reviewing what you said…</string>
     <string name="practice_call_clean">No slips noticed in the call. Nice.</string>
+    <string name="talk_meaning_tap">You know these words. Tap for the meaning.</string>
+    <string name="settings_fade_meanings">Fade English as I learn</string>
+    <string name="words_known">I know this ✓</string>
+    <string name="words_mark_known">I know this</string>
 </resources>

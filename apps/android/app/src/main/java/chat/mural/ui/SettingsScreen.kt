@@ -166,6 +166,8 @@ fun SettingsScreen(vm: MuralViewModel, onExport: () -> Unit, onImport: () -> Uni
                             SettingsDivider()
                             SettingsMeaningSwitch(prefs.meaningVisible, vm::toggleMeaning)
                             SettingsDivider()
+                            SettingsSwitch(stringResource(R.string.settings_fade_meanings), vm.personal.archive.fadeMeanings, "settings-fade-meanings", vm::setFadeMeanings)
+                            SettingsDivider()
                             SettingsChoiceRow(stringResource(R.string.settings_meaning_language), prefs.meaningLanguage, prefs.meaningLanguage,
                                 MeaningLanguages.all.map { it to it }, "settings-meaning-language", !vm.isRunning) {
                                 vm.updatePreferences(prefs.copy(meaningLanguage = it))

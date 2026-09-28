@@ -129,3 +129,12 @@ private fun categoryName(category: MistakeCategory) = stringResource(when (categ
     MistakeCategory.word_order -> R.string.mistakes_category_word_order
     MistakeCategory.other -> R.string.mistakes_category_other
 })
+
+/** "I know this word": known words stay in the learning language inside meanings. */
+@Composable
+internal fun KnownWordToggle(known: Boolean, onChange: (Boolean) -> Unit) {
+    FilterChip(selected = known, onClick = { onChange(!known) }, shape = RoundedCornerShape(50),
+        label = { Text(stringResource(if (known) R.string.words_known else R.string.words_mark_known)) },
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MuralColors.Sage),
+        modifier = Modifier.testTag("known-word-toggle"))
+}

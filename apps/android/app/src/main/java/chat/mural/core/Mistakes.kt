@@ -39,6 +39,10 @@ data class PersonalArchive(
     val topics: Map<String, TopicProgress> = emptyMap(),
     /** A conversation idea for next time, suggested after the latest analysis. */
     val nextTopic: NextTopic? = null,
+    /** Keep known words in the learning language inside meanings, and tuck away meanings of fully known sentences. */
+    val fadeMeanings: Boolean = true,
+    /** Learner's own marks: normalised word → known (true) or still learning (false). */
+    val knownOverrides: Map<String, Boolean> = emptyMap(),
 )
 
 @Serializable

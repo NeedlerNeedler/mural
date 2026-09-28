@@ -212,8 +212,37 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         val module = LanguageRegistry.get(request.learningLanguageID) ?: throw IllegalStateException("Unsupported language.")
         if (request.sessionID in hostedSessionIDs && request.translationInput.toByteArray(Charsets.UTF_8).size > 24_576) throw MeaningInputLimitException()
         val result = teaching(request.sessionID, HelperPurpose.MEANING, request.cacheKey,
-            TeachingPolicy.translation(module, request.meaningLanguage), request.translationInput, onText = onText)
+            TeachingPolicy.translation(module, request.meaningLanguage) +
+                (if (fadingMeanings(module, request.meaningLanguage)) MixedMeaning.instructions(module, knownWords()) else ""),
+            request.translationInput, onText = onText)
         return MeaningResult(result.text, result.usage.input, result.usage.output)
+    }
+    // ---- Fading meanings ----
+    private fun fadingMeanings(module: LanguageModule = language, meaningLanguage: String = archive.preferences.meaningLanguage) =
+        personal.archive.fadeMeanings && meaningLanguage != module.name
+    private var knownCache: Triple<Int, PersonalArchive, Set<String>>? = null
+    /** Words the learner knows; recomputed only when assessments or personal marks change. */
+    fun knownWords(): Set<String> {
+        val stamp = archive.sessions.sumOf { it.assessments.size } * 31 + archive.preferences.hiddenWords.size + language.id.hashCode()
+        knownCache?.let { (s, p, k) -> if (s == stamp && p === personal.archive) return k }
+        return MixedMeaning.known(learner.words, personal.archive.knownOverrides).also { knownCache = Triple(stamp, personal.archive, it) }
+    }
+    fun isKnown(word: String) = MixedMeaning.token(word) in knownWords()
+    fun markKnown(word: String, known: Boolean) {
+        val key = MixedMeaning.token(word).takeIf { it.isNotEmpty() } ?: return
+        personal.edit { it.copy(knownOverrides = (it.knownOverrides + (key to known)).entries.toList().takeLast(2000).associate { e -> e.key to e.value }) }
+    }
+    fun setFadeMeanings(enabled: Boolean) = personal.edit { it.copy(fadeMeanings = enabled) }
+    private val revealedMeanings = androidx.compose.runtime.mutableStateListOf<String>()
+    /** The latest meaning is tucked away because the learner knows nearly every word in it. */
+    val meaningCollapsed: Boolean get() {
+        if (!fadingMeanings()) return false
+        val passage = session?.passages?.lastOrNull { it.speaker == Speaker.assistant } ?: return false
+        return passage.revisionKey !in revealedMeanings && MixedMeaning.hide(passage.text, knownWords(), language.id)
+    }
+    fun revealMeaning() {
+        session?.passages?.lastOrNull { it.speaker == Speaker.assistant }?.let { revealedMeanings += it.revisionKey }
+        if (revealedMeanings.size > 200) revealedMeanings.removeRange(0, 100)
     }
     private val finalAssessments = FinalAssessmentQueue(viewModelScope) { snapshot, passage -> requestAssessment(snapshot, passage) }
     // OpenRouter serves personal text work only; the key is Keystore-encrypted like the OpenAI key and never backed up.

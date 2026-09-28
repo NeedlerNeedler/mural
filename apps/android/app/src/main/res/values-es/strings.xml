@@ -325,4 +325,8 @@
     <string name="practice_from_call">De la llamada</string>
     <string name="practice_reviewing_call">Revisando lo que dijiste…</string>
     <string name="practice_call_clean">No se notó ningún error en la llamada. ¡Bien!</string>
+    <string name="talk_meaning_tap">Conoces estas palabras. Toca para ver el significado.</string>
+    <string name="settings_fade_meanings">Reducir el inglés según aprendo</string>
+    <string name="words_known">Me la sé ✓</string>
+    <string name="words_mark_known">Me la sé</string>
 </resources>
