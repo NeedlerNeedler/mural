@@ -111,7 +111,8 @@ class PersonalLearning(
         val response = if (!MistakeLog.hasLearnerSpeech(session)) MistakeLog.Response(emptyList()) else {
             val known = patterns(session.languageID).map { it.pattern }
             val result = respond(MistakeLog.instructions(language, meaningLanguage(), known),
-                MistakeLog.input(session, archive.profile), MistakeLog.schema())
+                MistakeLog.input(session, archive.profile, archive.lessons.lastOrNull { it.callSessionID == session.id }?.let(LessonTeacher::analysisContext).orEmpty()),
+                MistakeLog.schema())
             onUsage(session.id, result)
             json.decodeFromString(MistakeLog.Response.serializer(), result.text)
         }

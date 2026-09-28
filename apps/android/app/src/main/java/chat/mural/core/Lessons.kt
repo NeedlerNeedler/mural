@@ -21,7 +21,13 @@ data class Lesson(
     val id: String = UUID.randomUUID().toString(), val languageID: String, val topicKey: String,
     val title: String, val source: LessonSource, val explanation: String, val exercises: List<Exercise>,
     val results: List<ExerciseResult> = emptyList(), val createdAt: Double = nowSeconds(), val completedAt: Double? = null,
+    /** The live call this lesson was taught in, so its transcript is analysed with the lesson in mind. */
+    val callSessionID: String? = null,
 ) {
+    /** Exercises answered wrongly or nearly, for the next lesson and the call analysis. */
+    fun weakPoints(limit: Int = 6): List<String> = results.filter { it.verdict != Verdict.correct }.mapNotNull { r ->
+        exercises.getOrNull(r.index)?.let { e -> "${e.prompt.take(160)} → they said \"${r.answer.take(120)}\" (${r.verdict}; expected \"${e.answers.first().take(120)}\")" }
+    }.take(limit)
     val score get() = if (results.isEmpty()) 0.0 else results.sumOf { when (it.verdict) { Verdict.correct -> 1.0; Verdict.close -> .5; Verdict.wrong -> 0.0 } } / exercises.size
     val correctCount get() = results.count { it.verdict == Verdict.correct }
 }
@@ -132,8 +138,10 @@ Write prompts in $meaningLanguage with the ${language.name} parts in quotes. opt
 Personalise: use the learner's interests, people and plans, their own words from conversations, and fix the exact errors they made. Match their level; keep sentences short. ${language.writingGuidance}
 """.trimIndent()
 
-    fun lessonInput(focus: String, profile: String, level: Int, mistakes: List<Mistake>, words: List<String>, recent: List<TopicProgress>): String = buildString {
+    fun lessonInput(focus: String, profile: String, level: Int, mistakes: List<Mistake>, words: List<String>, recent: List<TopicProgress>,
+        lastTime: List<String> = emptyList()): String = buildString {
         appendLine("FOCUS: $focus")
+        if (lastTime.isNotEmpty()) appendLine("LAST TIME ON THIS TOPIC THEY STRUGGLED WITH (revisit these exact points in new sentences):\n" + lastTime.joinToString("\n") { "- $it" })
         appendLine("LEVEL (0 beginner to 5 advanced, provisional): $level")
         appendLine("PROFILE: " + profile.ifBlank { "(unknown)" }.take(MistakeLog.MAX_PROFILE))
         if (mistakes.isNotEmpty()) appendLine("LEARNER'S OWN ERRORS:\n" + mistakes.take(8).joinToString("\n") { "- \"${it.said}\" → \"${it.corrected}\" (${it.pattern})" })
@@ -222,6 +230,11 @@ feedback: one short, kind sentence in $meaningLanguage. For close or wrong, name
 
 /** Instructions that turn a live voice conversation into a lesson with a teacher. Each stays under 1000 characters. */
 object LessonTeacher {
+    /** Background for analysing the transcript of a lesson call. */
+    fun analysisContext(lesson: Lesson): String = ("LESSON: this conversation was a live lesson on ${lesson.title.take(80)}. " +
+        "Where an error fits the lesson topic, use a pattern named after it. " +
+        lesson.weakPoints().let { if (it.isEmpty()) "All exercises were answered correctly." else "Exercises they missed: " + it.joinToString("; ") }).take(1500)
+
     fun session(lesson: Lesson, language: LanguageModule): String = (
         "LESSON MODE. This call is a live lesson on: ${lesson.title}. The app shows the explanation and exercises on screen and sends you short updates. " +
         "Be a warm, patient teacher speaking ${language.name}, simply and slowly, in short turns. Explain the point in your own words with one example, relate it to the learner's life, and answer their questions. " +
@@ -243,7 +256,8 @@ object LessonTeacher {
         result.feedback.take(300) + " React briefly as a teacher, then wait for them to continue.").take(1000)
 
     fun finished(lesson: Lesson) = "The exercises are finished: ${lesson.correctCount} of ${lesson.exercises.size} correct. " +
-        "Congratulate briefly, mention one thing to remember, then continue a relaxed conversation that uses ${lesson.title.take(80)} naturally."
+        "In two or three short sentences, congratulate them, name the one thing to remember from ${lesson.title.take(80)}, and say goodbye. " +
+        "The call ends after your goodbye, so do not ask a question."
 
     const val CLOSED = "The lesson screen was closed. Continue a normal, relaxed conversation."
 }

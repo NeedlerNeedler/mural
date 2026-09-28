@@ -167,8 +167,9 @@ nextTopicTitle and nextTopicSituation: an idea for the next conversation that th
 """.trimIndent()
     }
 
-    fun input(session: SessionRecord, profile: String = ""): String = "TARGET LANGUAGE: " + session.languageID + "\n" +
+    fun input(session: SessionRecord, profile: String = "", lesson: String = ""): String = "TARGET LANGUAGE: " + session.languageID + "\n" +
         "PREVIOUS PROFILE: " + profile.ifBlank { "(none yet)" }.take(MAX_PROFILE) + "\n" +
+        (if (lesson.isBlank()) "" else lesson + "\n") +
         session.passages.filter { it.text.isNotBlank() }.takeLast(80).joinToString("\n") { p ->
             if (p.speaker == Speaker.user) "USER [id=${p.id}]: ${p.text.take(2000)}" else "MURAL: ${p.text.take(600)}"
         }

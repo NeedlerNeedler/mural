@@ -20,6 +20,8 @@ class PracticeController(
     private val knownWords: () -> List<String>,
     private val canCall: () -> Boolean,
     private val sessions: () -> List<SessionRecord> = { emptyList() },
+    /** The live call the lesson is being taught in, if any. */
+    private val callSessionID: () -> String? = { null },
     private val respond: suspend (instructions: String, input: String, schema: JsonObject) -> APIResult,
     private val describe: (Throwable) -> String,
 ) {
@@ -55,8 +57,12 @@ class PracticeController(
                 val mistakes = suggestion.pattern?.examples
                     ?: MistakeLog.patterns(personal.archive.mistakes, module.id).take(4).flatMap { it.examples.take(1) }
                 val recent = personal.archive.topics.values.filter { it.languageID == module.id }.sortedByDescending { it.lastPracticed }
+                // Build on the last lesson on this topic: its missed exercises and the slips from its call.
+                val previous = personal.archive.lessons.lastOrNull { it.topicKey == suggestion.key && it.languageID == module.id }
+                val callSlips = previous?.callSessionID?.let { id -> personal.archive.mistakes.filter { it.sessionID == id } }.orEmpty()
                 val result = respond(Practice.lessonInstructions(module, meaningLanguage()),
-                    Practice.lessonInput(Practice.focus(suggestion), personal.archive.profile, level(), mistakes, knownWords(), recent),
+                    Practice.lessonInput(Practice.focus(suggestion), personal.archive.profile, level(), (callSlips + mistakes).distinctBy { it.said to it.corrected },
+                        knownWords(), recent, previous?.weakPoints().orEmpty()),
                     Practice.lessonSchema())
                 val generated = json.decodeFromString(Practice.Generated.serializer(), result.text)
                 lesson = Practice.lesson(generated, suggestion, module.id) ?: throw IllegalStateException("Unusable lesson")
@@ -95,7 +101,11 @@ class PracticeController(
         val l = lesson ?: return
         if (current == null) return
         index++
-        if (index >= l.exercises.size) { personal.edit { Practice.complete(it, l) }; onEvent(Event.Finished(l)) }
+        if (index >= l.exercises.size) {
+            val done = l.copy(callSessionID = callSessionID())
+            lesson = done
+            personal.edit { Practice.complete(it, done) }; onEvent(Event.Finished(done))
+        }
         else show(l)
     }
 

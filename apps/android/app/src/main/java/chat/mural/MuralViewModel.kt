@@ -264,6 +264,7 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         language = { language }, meaningLanguage = { archive.preferences.meaningLanguage },
         level = { learner.challenge }, knownWords = { learner.words.take(30).map { it.lemma } },
         canCall = ::canCallPersonal, sessions = { archive.sessions },
+        callSessionID = { session?.id?.takeIf { lessonCall && state == "active" } },
         respond = ::personalText,
         describe = { e ->
             val app = getApplication<Application>()
@@ -308,7 +309,6 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     }
     /** Asks the UI to switch tabs (0 Talk … 3 Practice). */
     var tabRequest by mutableStateOf<Int?>(null); private set
-    fun showTalk() { tabRequest = 0 }
     fun consumeTabRequest() { tabRequest = null }
     /** Keeps the home-screen widget's suggestion current. */
     fun refreshWidget() {
@@ -355,6 +355,8 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
             is PracticeController.Event.Answered -> LessonTeacher.answered(event.result)
             is PracticeController.Event.Finished -> LessonTeacher.finished(event.lesson)
         })
+        // The lesson is over: hang up once the teacher's goodbye has been said.
+        if (event is PracticeController.Event.Finished) lessonEndRequestedAt = activityNow()
     }
     private val languageDetector = LanguageDetector(application)
     private var languageCheckJob: Job? = null
@@ -1018,14 +1020,21 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
     fun consumeQuickStart() { quickStartRequested = false }
     var wrappingUp by mutableStateOf(false); private set
     private var lastSpeechAt = 0.0
+    private var lessonEndRequestedAt: Double? = null
+    private val LESSON_GOODBYE_SECONDS = 30.0
     private fun startDurationChecks() {
-        durationJob?.cancel(); wrappingUp = false; lastSpeechAt = activityNow()
+        durationJob?.cancel(); wrappingUp = false; lastSpeechAt = activityNow(); lessonEndRequestedAt = null
         durationJob = viewModelScope.launch {
             while (state == "active") {
                 delay(1000)
                 val current = session ?: break
                 if (current.id in hostedSessionIDs && hostedBindings.reachedDeadline(current.id)) {
                     updateSession { it.endReason = "Reserved conversation time ended" }; finish(false); break
+                }
+                val lessonEnd = lessonEndRequestedAt
+                if (lessonEnd != null) {
+                    val goodbyeSaid = lastSpeechAt > lessonEnd + 1 && activityNow() - lastSpeechAt > 2.5
+                    if (goodbyeSaid || activityNow() - lessonEnd > LESSON_GOODBYE_SECONDS) { lessonEndRequestedAt = null; end("Lesson finished"); break }
                 }
                 val elapsed = nowSeconds() - current.startedAt
                 val limit = archive.preferences.sessionMinutes * 60.0

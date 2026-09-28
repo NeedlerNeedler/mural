@@ -297,8 +297,6 @@
     <string name="practice_error">The lesson couldn\'t be prepared. Please try again.</string>
     <string name="practice_say_to_mural">Say your answer to Mural.</string>
     <string name="practice_use_speech">Use what I said</string>
-    <string name="practice_keep_talking">Mural is still with you, so keep chatting.</string>
-    <string name="practice_back_to_talk">Back to the conversation</string>
     <string name="practice_live_connecting">Calling Mural…</string>
     <string name="practice_live_listening">Listening…</string>
     <string name="practice_live_ended">Call ended</string>
@@ -323,4 +321,8 @@
         <item quantity="other">Improving: not seen in your last %1$d conversations</item>
     </plurals>
     <string name="mistakes_practised">Practised in a lesson: %1$d%%</string>
+    <string name="practice_live_goodbye">Mural is saying goodbye…</string>
+    <string name="practice_from_call">From the call</string>
+    <string name="practice_reviewing_call">Reviewing what you said…</string>
+    <string name="practice_call_clean">No slips noticed in the call. Nice.</string>
 </resources>

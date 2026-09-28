@@ -99,3 +99,36 @@ class LessonsTest {
         assertTrue(Practice.lessonInstructions(spanish, "English").contains("speak"))
     }
 }
+
+class LessonFeedbackTest {
+    private val lesson = Lesson(languageID = "es", topicKey = "ser-estar", title = "Ser or estar", source = LessonSource.next, explanation = "e",
+        exercises = listOf(Exercise(ExerciseKind.type, "Say: I am tired", answers = listOf("Estoy cansado")),
+            Exercise(ExerciseKind.choice, "Yo ___ de Leeds", listOf("soy", "estoy"), listOf("soy")),
+            Exercise(ExerciseKind.speak, "Say: she is happy", answers = listOf("Está contenta"))),
+        results = listOf(ExerciseResult(0, "Soy cansado", Verdict.wrong), ExerciseResult(1, "soy", Verdict.correct), ExerciseResult(2, "esta contenta", Verdict.close)),
+        callSessionID = "call-1")
+
+    @Test fun weakPointsListMissedAndNearlyRightExercises() {
+        val weak = lesson.weakPoints()
+        assertEquals(2, weak.size)
+        assertTrue(weak[0].contains("\"Soy cansado\"") && weak[0].contains("expected \"Estoy cansado\""))
+        assertTrue(weak[1].contains("close"))
+    }
+
+    @Test fun nextLessonAndCallAnalysisCarryThePreviousAttempt() {
+        val input = Practice.lessonInput("ser or estar", "", 1, emptyList(), emptyList(), emptyList(), lesson.weakPoints())
+        assertTrue(input.contains("LAST TIME ON THIS TOPIC") && input.contains("Soy cansado"))
+        assertFalse(Practice.lessonInput("x", "", 1, emptyList(), emptyList(), emptyList()).contains("LAST TIME"))
+        val context = LessonTeacher.analysisContext(lesson)
+        assertTrue(context.contains("live lesson on Ser or estar") && context.contains("Soy cansado"))
+        val call = SessionRecord(id = "call-1", languageID = "es")
+        assertTrue(MistakeLog.input(call, "", context).contains("LESSON: this conversation was a live lesson"))
+        assertFalse(MistakeLog.input(call).contains("LESSON:"))
+    }
+
+    @Test fun finishingTellsTheTeacherToSayGoodbyeWithoutAQuestion() {
+        val text = LessonTeacher.finished(lesson)
+        assertTrue(text.contains("say goodbye") && text.contains("do not ask a question"))
+        assertEquals(lesson, PersonalArchiveCodec.decode(PersonalArchiveCodec.encode(Practice.complete(PersonalArchive(), lesson, 5.0))).lessons.single().copy(completedAt = null))
+    }
+}

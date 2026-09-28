@@ -271,10 +271,9 @@ private fun LessonSummary(vm: MuralViewModel, lesson: Lesson) {
             lesson.score >= .6 -> R.string.practice_summary_ok
             else -> R.string.practice_summary_again
         }), color = MuralColors.Secondary, modifier = Modifier.widthIn(max = 420.dp))
-        if (vm.isRunning) {
-            Text(stringResource(R.string.practice_keep_talking), color = MuralColors.Secondary)
-            PrimaryButton(stringResource(R.string.practice_back_to_talk), Modifier.testTag("lesson-to-talk")) { vm.closeLesson(); vm.showTalk() }
-        } else PrimaryButton(stringResource(R.string.practice_talk), Modifier.testTag("lesson-talk")) { vm.practiseByTalking(lesson) }
+        lesson.callSessionID?.let { callID -> CallReview(vm, callID) }
+        if (vm.isRunning) Text(stringResource(R.string.practice_live_goodbye), color = MuralColors.Secondary)
+        else if (lesson.callSessionID == null) PrimaryButton(stringResource(R.string.practice_talk), Modifier.testTag("lesson-talk")) { vm.practiseByTalking(lesson) }
         MuralTextButton(onClick = vm::closeLesson) { Text(stringResource(R.string.practice_done)) }
     }
 }
@@ -301,6 +300,34 @@ private fun LiveTeacherBar(vm: MuralViewModel) {
                 SoftRoundButton(if (vm.isMuted) MuralSymbol.MicOff else MuralSymbol.Mic,
                     stringResource(if (vm.isMuted) R.string.talk_mic_unmute_desc else R.string.talk_mic_mute_desc), onClick = vm::toggleMute, diameter = 38.dp)
                 SoftRoundButton(MuralSymbol.End, stringResource(R.string.talk_end_label), onClick = { vm.end() }, diameter = 38.dp)
+            }
+        }
+    }
+}
+
+/** What the analysis of the lesson call found, once it has run. */
+@Composable
+private fun CallReview(vm: MuralViewModel, callID: String) {
+    val personal = vm.personal.archive
+    val slips = personal.mistakes.filter { it.sessionID == callID }
+    val done = callID in personal.analysed
+    if (!done && callID in personal.failures) return
+    Surface(Modifier.fillMaxWidth().testTag("lesson-call-review"), shape = RoundedCornerShape(20.dp), color = MuralColors.Surface) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.practice_from_call), style = MaterialTheme.typography.titleMedium)
+            when {
+                !done -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MuralColors.Orange)
+                    Text(stringResource(R.string.practice_reviewing_call), style = MaterialTheme.typography.bodySmall, color = MuralColors.Secondary)
+                }
+                slips.isEmpty() -> Text(stringResource(R.string.practice_call_clean), color = MuralColors.Secondary)
+                else -> slips.forEach { m ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(m.said, color = MuralColors.Red, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough)
+                        Text("→ " + m.corrected, fontWeight = FontWeight.SemiBold)
+                        if (m.explanation.isNotBlank()) Text(m.explanation, style = MaterialTheme.typography.bodySmall, color = MuralColors.Secondary)
+                    }
+                }
             }
         }
     }
