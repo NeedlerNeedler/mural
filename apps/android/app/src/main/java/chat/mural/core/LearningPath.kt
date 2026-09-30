@@ -10,7 +10,8 @@ data class LevelCheckResult(val level: Int, val passed: Boolean, val feedback: S
 
 object LearningPath {
     const val LEVELS = 10
-    const val UNIT_PASS = .8
+    /** A lesson score that ticks a unit off; the level check is the real gate, so units need not be perfect. */
+    const val UNIT_PASS = .7
     const val CHECK_MINUTES = 6
 
     private fun u(level: Int, key: String, title: String, description: String) = GrammarTopic(key, title, description, level)
@@ -70,7 +71,14 @@ object LearningPath {
     fun levels(languageID: String): List<PathLevel> = if (languageID == "es") spanish else emptyList()
     fun unit(languageID: String, key: String) = levels(languageID).flatMap { it.units }.firstOrNull { it.key == key }
 
-    fun unitDone(personal: PersonalArchive, key: String) = personal.topics[key]?.let { it.bestScore >= UNIT_PASS } == true
+    fun unitDone(personal: PersonalArchive, key: String) = personal.topics[key]?.let { it.bestScore >= UNIT_PASS || it.movedOn } == true
+
+    /** Ticks a unit off without reaching the pass mark; it still comes back for review like any other topic. */
+    fun moveOn(personal: PersonalArchive, key: String) =
+        personal.topics[key]?.let { personal.copy(topics = personal.topics + (key to it.copy(movedOn = true))) } ?: personal
+
+    /** The level a unit belongs to, or null for custom lessons and mistake practice. */
+    fun levelOf(languageID: String, key: String) = levels(languageID).firstOrNull { l -> l.units.any { it.key == key } }
 
     /** Highest level whose check was passed; passing a check also passes the levels below it. */
     fun passedLevel(personal: PersonalArchive, languageID: String): Int =

@@ -34,7 +34,9 @@ data class Lesson(
 
 @Serializable
 data class TopicProgress(val key: String, val title: String, val languageID: String, val lastPracticed: Double,
-    val lastScore: Double, val intervalDays: Double, val lessons: Int, val streak: Int = 0, val lapses: Int = 0, val best: Double = 0.0) {
+    val lastScore: Double, val intervalDays: Double, val lessons: Int, val streak: Int = 0, val lapses: Int = 0, val best: Double = 0.0,
+    /** The learner chose to move on along the path without reaching the pass mark. */
+    val movedOn: Boolean = false) {
     /** Best lesson score so far; a unit on the path counts as done once this reaches [LearningPath.UNIT_PASS]. */
     val bestScore get() = maxOf(best, lastScore)
     val dueAt get() = lastPracticed + intervalDays * 86400
@@ -71,7 +73,7 @@ object Practice {
             else -> Triple(1.0, 0, lapses + 1)
         }
         return TopicProgress(lesson.topicKey, lesson.title, lesson.languageID, now, score, interval, (previous?.lessons ?: 0) + 1, nextStreak, nextLapses,
-            maxOf(previous?.bestScore ?: 0.0, score))
+            maxOf(previous?.bestScore ?: 0.0, score), previous?.movedOn ?: false)
     }
 
     fun complete(personal: PersonalArchive, lesson: Lesson, now: Double = nowSeconds()): PersonalArchive {

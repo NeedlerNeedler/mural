@@ -415,8 +415,28 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun closeLesson() {
-        if (lessonCall && state == "active") command("instructions", LessonTeacher.CLOSED)
+        // A finished lesson's call is already ending after the goodbye, so it isn't turned into a chat.
+        val finished = practice.lesson?.let { practice.index >= it.exercises.size } == true
+        if (lessonCall && state == "active" && !finished) command("instructions", LessonTeacher.CLOSED)
         lessonCall = false; lessonCallRequestedAt = null; practice.close()
+    }
+    /** Leaves the lesson screen; a call still running carries on as a normal chat, so Talk is shown with it. */
+    fun leaveLesson() {
+        closeLesson()
+        if (isRunning) tabRequest = 0
+    }
+    /** From a finished lesson straight into the next one (or the same unit again). */
+    fun startNextLesson(suggestion: PracticeSuggestion) {
+        // The finished lesson's call is only saying goodbye; hang up rather than leave it under the new lesson.
+        if (lessonCall && isRunning) end("Lesson finished")
+        closeLesson(); practice.start(suggestion)
+    }
+    /** Ticks a path unit off below the pass mark and goes on to the next step. */
+    fun moveOnFrom(lesson: Lesson) {
+        personal.edit { LearningPath.moveOn(it, lesson.topicKey) }
+        val next = LearningPath.nextUnit(personal.archive, language.id)
+        if (next != null) startNextLesson(PracticeSuggestion(next.key, next.title, PracticeSuggestion.Reason.next, LessonSource.next, topic = next))
+        else closeLesson()
     }
     /** What the learner said aloud since [since], for answering an exercise by voice. */
     fun learnerSpeechSince(since: Double): String = session?.takeIf { lessonCall }?.fragments
@@ -1093,8 +1113,11 @@ class MuralViewModel(application: Application) : AndroidViewModel(application) {
         val teacher = practice.lesson?.takeIf { lessonCall }?.let { LessonTeacher.session(it, language) }.orEmpty()
         val pacing = if (LearningPath.levels(language.id).isEmpty()) "" else
             LevelPacing.instruction(LevelPacing.level(LearningPath.currentLevel(personal.archive, language.id), learner.challenge))
+        // Lessons and level checks bring their own shape; free and themed chats get the livelier style and the path's grammar.
+        val style = if (lessonCall || selectedTheme?.id?.startsWith("level-check-") == true) "" else
+            listOf(ConversationStyle.ENGAGING, ConversationStyle.pathFocus(personal.archive, language.id)).filter { it.isNotEmpty() }.joinToString(" ")
         // Most important first, so a length cap would only ever trim the optional background at the end.
-        return listOf(base, teacher, ConversationStyle.now(), ConversationStyle.CORRECTIONS, pacing, personalLines)
+        return listOf(base, teacher, ConversationStyle.now(), ConversationStyle.CORRECTIONS, style, pacing, personalLines)
             .filter { it.isNotEmpty() }.joinToString("\n").take(MAX_INSTRUCTIONS)
     }
     /** Themed conversations keep their greeting; free ones get a varied, time-aware opener. */

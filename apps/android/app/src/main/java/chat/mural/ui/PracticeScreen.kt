@@ -3,6 +3,7 @@ package chat.mural.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -127,12 +129,18 @@ private fun PathCard(vm: MuralViewModel, level: PathLevel, unitSuggestion: (Gram
             Text(stringResource(R.string.practice_units_done, done, level.units.size), style = MaterialTheme.typography.bodySmall, color = MuralColors.Secondary)
             if (lastCheck != null && !lastCheck.passed && lastCheck.feedback.isNotBlank())
                 Text(stringResource(R.string.practice_check_not_yet, lastCheck.feedback), style = MaterialTheme.typography.bodySmall)
+            next?.let { personal.topics[it.key] }?.let { p ->
+                Text(stringResource(R.string.practice_unit_attempts, p.lessons, (p.bestScore * 100).toInt(), (LearningPath.UNIT_PASS * 100).toInt()),
+                    style = MaterialTheme.typography.bodySmall, color = MuralColors.Secondary)
+            }
             if (next != null) PrimaryButton(stringResource(R.string.practice_continue_unit, next.title), Modifier.testTag("path-continue"),
                 enabled = vm.practice.preparing == null) { vm.practice.start(unitSuggestion(next)) }
             else if (LearningPath.readyForCheck(personal, vm.language.id)) PrimaryButton(stringResource(R.string.practice_take_check, LearningPath.CHECK_MINUTES),
                 Modifier.testTag("path-check"), enabled = !vm.isRunning) { vm.startLevelCheck(level.number) }
             else Text(stringResource(R.string.practice_path_complete), style = MaterialTheme.typography.titleMedium)
             if (vm.practice.preparing == next?.key && next != null) CircularProgressIndicator(Modifier.size(20.dp).align(Alignment.CenterHorizontally), strokeWidth = 2.dp, color = MuralColors.Orange)
+            Text(stringResource(R.string.practice_path_how, (LearningPath.UNIT_PASS * 100).toInt(), LearningPath.CHECK_MINUTES),
+                style = MaterialTheme.typography.bodySmall, color = MuralColors.Secondary)
         }
     }
 }
@@ -206,9 +214,18 @@ private fun LessonFlow(vm: MuralViewModel, lesson: Lesson) {
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(practice::answer)
     }
+    // Back (and the close button) leave the lesson itself, asking first once answers would be lost.
+    var confirmLeave by rememberSaveable { mutableStateOf(false) }
+    val midLesson = index in lesson.exercises.indices && lesson.results.isNotEmpty()
+    fun leave() { if (midLesson) confirmLeave = true else vm.leaveLesson() }
+    BackHandler { leave() }
+    if (confirmLeave) AlertDialog(onDismissRequest = { confirmLeave = false },
+        title = { Text(stringResource(R.string.practice_leave_title)) }, text = { Text(stringResource(R.string.practice_leave_detail)) },
+        confirmButton = { MuralTextButton(onClick = { confirmLeave = false; vm.leaveLesson() }, modifier = Modifier.testTag("lesson-leave")) { Text(stringResource(R.string.practice_leave)) } },
+        dismissButton = { MuralTextButton(onClick = { confirmLeave = false }) { Text(stringResource(R.string.practice_keep_going)) } })
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp).testTag("lesson")) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SoftRoundButton(MuralSymbol.Close, stringResource(R.string.practice_close), onClick = vm::closeLesson, diameter = 40.dp)
+            SoftRoundButton(MuralSymbol.Close, stringResource(R.string.practice_close), onClick = ::leave, diameter = 40.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(lesson.title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
                 if (index in lesson.exercises.indices) Text(stringResource(R.string.practice_progress, index + 1, lesson.exercises.size),
@@ -363,9 +380,46 @@ private fun LessonSummary(vm: MuralViewModel, lesson: Lesson) {
             else -> R.string.practice_summary_again
         }), color = MuralColors.Secondary, modifier = Modifier.widthIn(max = 420.dp))
         lesson.callSessionID?.let { callID -> CallReview(vm, callID) }
+        PathStep(vm, lesson)
         if (vm.isRunning) Text(stringResource(R.string.practice_live_goodbye), color = MuralColors.Secondary)
+        // On the path, the next lesson is the main step; talking stays one tap away.
+        else if (lesson.callSessionID == null && LearningPath.levelOf(vm.language.id, lesson.topicKey) != null)
+            MuralTextButton(onClick = { vm.practiseByTalking(lesson) }, modifier = Modifier.testTag("lesson-talk")) { Text(stringResource(R.string.practice_talk)) }
         else if (lesson.callSessionID == null) PrimaryButton(stringResource(R.string.practice_talk), Modifier.testTag("lesson-talk")) { vm.practiseByTalking(lesson) }
-        MuralTextButton(onClick = vm::closeLesson) { Text(stringResource(R.string.practice_done)) }
+        MuralTextButton(onClick = vm::leaveLesson) { Text(stringResource(R.string.practice_done)) }
+    }
+}
+
+/** Where a path lesson leaves the learner: the next unit, the level check, or another go at this unit. */
+@Composable
+private fun PathStep(vm: MuralViewModel, lesson: Lesson) {
+    val personal = vm.personal.archive
+    val languageID = vm.language.id
+    val level = LearningPath.levelOf(languageID, lesson.topicKey) ?: return
+    val unit = level.units.first { it.key == lesson.topicKey }
+    val done = LearningPath.unitDone(personal, unit.key)
+    val next = LearningPath.nextUnit(personal, languageID)
+    fun suggestion(t: GrammarTopic) = PracticeSuggestion(t.key, t.title, PracticeSuggestion.Reason.next, LessonSource.next, topic = t)
+    Surface(Modifier.fillMaxWidth().testTag("lesson-path-step"), shape = RoundedCornerShape(20.dp), color = if (done) MuralColors.Sage else MuralColors.Butter) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(if (done) stringResource(R.string.practice_unit_complete) else stringResource(R.string.practice_unit_not_yet, (LearningPath.UNIT_PASS * 100).toInt()),
+                style = MaterialTheme.typography.titleMedium)
+            when {
+                done && next != null -> PrimaryButton(stringResource(R.string.practice_next_unit, next.title), Modifier.testTag("lesson-next-unit"),
+                    enabled = vm.practice.preparing == null) { vm.startNextLesson(suggestion(next)) }
+                done && LearningPath.readyForCheck(personal, languageID) -> {
+                    Text(stringResource(R.string.practice_check_unlocked, LearningPath.CHECK_MINUTES), style = MaterialTheme.typography.bodySmall)
+                    PrimaryButton(stringResource(R.string.practice_take_check, LearningPath.CHECK_MINUTES), Modifier.testTag("lesson-take-check"),
+                        enabled = !vm.isRunning) { vm.startLevelCheck(LearningPath.currentLevel(personal, languageID)) }
+                }
+                !done -> {
+                    PrimaryButton(stringResource(R.string.practice_try_again), Modifier.testTag("lesson-try-again"),
+                        enabled = vm.practice.preparing == null) { vm.startNextLesson(suggestion(unit)) }
+                    MuralTextButton(onClick = { vm.moveOnFrom(lesson) }, enabled = vm.practice.preparing == null,
+                        modifier = Modifier.align(Alignment.CenterHorizontally).testTag("lesson-move-on")) { Text(stringResource(R.string.practice_move_on)) }
+                }
+            }
+        }
     }
 }
 

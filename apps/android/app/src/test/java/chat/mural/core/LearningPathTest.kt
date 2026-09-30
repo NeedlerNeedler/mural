@@ -18,10 +18,10 @@ class LearningPathTest {
         assertTrue(LearningPath.levels("fr").isEmpty())
     }
 
-    @Test fun unitsCompleteAtEightyPercentBestScoreAndLeadToTheCheck() {
+    @Test fun unitsCompleteAtSeventyPercentBestScoreAndLeadToTheCheck() {
         var personal = PersonalArchive()
         assertEquals("greetings", LearningPath.nextUnit(personal, "es")!!.key)
-        personal = personal.copy(topics = mapOf("greetings" to progress("greetings", .7)))
+        personal = personal.copy(topics = mapOf("greetings" to progress("greetings", .65)))
         assertEquals("greetings", LearningPath.nextUnit(personal, "es")!!.key)
         // A later weaker lesson does not undo a completed unit.
         personal = personal.copy(topics = mapOf("greetings" to progress("greetings", .5).copy(best = .85)))
@@ -30,6 +30,31 @@ class LearningPathTest {
         assertNull(LearningPath.nextUnit(personal, "es"))
         assertTrue(LearningPath.readyForCheck(personal, "es"))
         assertEquals(1, LearningPath.currentLevel(personal, "es"))
+    }
+
+    @Test fun movingOnTicksAUnitOffAndSurvivesLaterLessons() {
+        var personal = PersonalArchive(topics = mapOf("greetings" to progress("greetings", .5)))
+        assertEquals("greetings", LearningPath.nextUnit(personal, "es")!!.key)
+        personal = LearningPath.moveOn(personal, "greetings")
+        assertEquals("gender-agreement", LearningPath.nextUnit(personal, "es")!!.key)
+        // A review lesson on the same unit keeps the choice; untried units can't be moved past.
+        val review = Lesson(languageID = "es", topicKey = "greetings", title = "g", source = LessonSource.review, explanation = "e",
+            exercises = List(4) { Exercise(ExerciseKind.type, "p", answers = listOf("a")) }, results = List(4) { ExerciseResult(it, "x", Verdict.wrong) })
+        assertTrue(Practice.complete(personal, review).topics["greetings"]!!.movedOn)
+        assertEquals(personal, LearningPath.moveOn(personal, "numbers-age"))
+        assertEquals(1, LearningPath.levelOf("es", "greetings")!!.number)
+        assertNull(LearningPath.levelOf("es", "custom:tapas"))
+        // Older files without the field still load.
+        val old = PersonalArchiveCodec.decode(PersonalArchiveCodec.encode(personal).replace(",\"movedOn\":true", "").also { assertFalse(it.contains("movedOn\":true")) })
+        assertEquals("greetings", LearningPath.nextUnit(old, "es")!!.key)
+    }
+
+    @Test fun conversationsFollowTheCurrentLevelWithoutAskingPermission() {
+        val focus = ConversationStyle.pathFocus(PersonalArchive(topics = mapOf("greetings" to progress("greetings", .9))), "es")
+        assertTrue(focus.contains("level 1") && focus.contains("Gender and agreement") && !focus.contains("Greetings and introductions"))
+        assertTrue(focus.contains("next level (Everyday life"))
+        assertEquals("", ConversationStyle.pathFocus(PersonalArchive(), "fr"))
+        assertTrue(ConversationStyle.ENGAGING.contains("Never ask whether they would like"))
     }
 
     @Test fun passingAHigherCheckSkipsAhead() {

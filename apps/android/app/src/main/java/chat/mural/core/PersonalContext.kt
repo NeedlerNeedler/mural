@@ -55,6 +55,25 @@ object ConversationStyle {
         "choosing errors that block meaning or that they keep repeating, and let small slips pass so the conversation flows. " +
         "Usually recast: simply use the correct form naturally in your own reply. Only occasionally point an error out directly, and never with a stock phrase."
 
+    /** Overrides the base rule of confirming topic changes, which made the partner keep asking permission. */
+    const val ENGAGING = "Conversation style (this replaces the rule to confirm topic changes): lead like an interesting friend, not a host offering options. " +
+        "Never ask whether they would like to do something or offer a menu of activities; if they bring up a topic, just go with it. " +
+        "Stay with a topic for several turns and go deeper: add your own opinion, a real fact, or a short story from Spain, then ask a specific follow-up " +
+        "that needs more than yes or no, such as why, how it went, or what they would do. " +
+        "Every few turns, slip in one useful word or expression that fits what they are trying to say, and give them a reason to use it straight away. " +
+        "When their answers are short, ask for a reason, an example or a past event so they build longer sentences."
+
+    /** Grammar from the learner's current path level, so conversations stretch them the way lessons do. */
+    fun pathFocus(personal: PersonalArchive, languageID: String): String {
+        val levels = LearningPath.levels(languageID)
+        val current = levels.getOrNull(LearningPath.currentLevel(personal, languageID) - 1) ?: return ""
+        val working = current.units.filterNot { LearningPath.unitDone(personal, it.key) }.ifEmpty { current.units }
+        val stretch = levels.getOrNull(current.number)?.let { " Now and then, stretch them with the next level (${it.title}: ${it.units.first().title})." }.orEmpty()
+        return ("They are working through level ${current.number} (${current.title}: ${current.goal}), especially: " +
+            working.take(3).joinToString("; ") { "${it.title} (${it.description})" } +
+            ". Ask questions that naturally call for these, without naming the grammar.$stretch").take(700)
+    }
+
     private val angles = listOf(
         "follow up on something from their last conversation or their life",
         "ask their opinion on something small and concrete",
